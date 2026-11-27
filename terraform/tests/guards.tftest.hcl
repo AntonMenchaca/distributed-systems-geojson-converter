@@ -64,7 +64,7 @@ run "non_learner_lab_caller_is_refused" {
   expect_failures = [data.aws_iam_role.lab_role]
 }
 
-run "unbuilt_knob_value_is_refused" {
+run "drain_shutdown_plans" {
   command = plan
   variables {
     shutdown_mode = "drain"
@@ -73,7 +73,22 @@ run "unbuilt_knob_value_is_refused" {
     target = data.aws_caller_identity.current
     values = { account_id = "123456789012", arn = "arn:aws:sts::123456789012:assumed-role/voclabs/user1234567=Student" }
   }
-  expect_failures = [var.shutdown_mode]
+  assert {
+    condition     = output.knobs["SHUTDOWN_MODE"] == "drain" && output.knobs["STOP_TIMEOUT_S"] == "120"
+    error_message = "SHUTDOWN_MODE=drain should plan after 3.4-B: ${jsonencode(output.knobs)}"
+  }
+}
+
+run "unbuilt_knob_value_is_refused" {
+  command = plan
+  variables {
+    worker_concurrency = "mem-budget"
+  }
+  override_data {
+    target = data.aws_caller_identity.current
+    values = { account_id = "123456789012", arn = "arn:aws:sts::123456789012:assumed-role/voclabs/user1234567=Student" }
+  }
+  expect_failures = [var.worker_concurrency]
 }
 
 run "fenced_commit_mode_plans" {
