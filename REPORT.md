@@ -2,7 +2,7 @@
 
 Fill the **Prediction** before the first `p1-base-*` run, then leave it alone. Fill the master table and **Compare** from `results/p1/p1-base-anton-s{11,22,33}/` (`analyze.py`). AWS numbers only (`gc-anton`).
 
-Locked at: 11/29/26 5:35pm · git SHA: <sha of the commit that adds this section>
+Locked at: 11/29/26 5:35pm · git SHA: 5dcd518
 
 ## p1-base
 
