@@ -38,6 +38,7 @@ services:
     volumes:
       - ./local/init.sh:/etc/localstack/init/ready.d/init.sh:ro
       - ./local:/opt/gc/local:ro
+      - ./tools/gen_geojson.py:/opt/gc/tools/gen_geojson.py:ro
       - ./datasets/local:/opt/gc/datasets:ro
       - gc-data:/var/lib/gc-data
     ports:
