@@ -24,10 +24,22 @@ The large-class cutoff is 150 s (`--large-threshold-s 150`), not the 300 s defau
 
 | Run | Jobs | Succeeded | Failed | Duplicates | Small p95 (s) | Large p95 (s) | GB/h | $/GB | Incorrect outputs | Healthy jobs failed |
 |-----|------|-----------|--------|------------|---------------|---------------|------|------|-------------------|---------------------|
-| p1-base (before) | | | | | | | | | | |
+| p1-base (before) | 110 (94–122) | 85 (79–87) | 0 | 21 (20–33) | 1277 (835–1335) | 1134 (915–1591)* | 50.6 (50.2–50.6) | 0.008 (0.008–0.010) | 25 (23–35) | 0 |
 | p9-best (after) | | | | | | | | | | |
 
+Medians over seeds 11, 22 and 33, with the range in brackets (`tools/analyze.py`). Latency counts SUCCEEDED jobs only, so the 7–37 jobs per run that never finished are not in the p95s. \*Large p95 rests on 1–3 finished large jobs per run.
+
+**Run notes.** The runs used `--drain-s 900` (15 minutes), not the 30 minutes in the methodology above, so all three fit one Learner Lab session; `p9-best` must use the same value. All three ended INCOMPLETE. At baseline the queue never empties, because poison and redelivered jobs keep coming back, so between seeds the job queue was purged and the worker service redeployed. Each run started from empty queues and fresh workers.
+
 **Compare:**
+
+1. **Duplicates: worse than predicted.** 20–33 jobs per run converted to the end more than once, against a predicted 8–18 (40–60% of the 20–30 jobs over 30 s). Jobs that are small on paper also ran past the 30 s visibility timeout, because four jobs shared one vCPU and the backlog kept every slot busy.
+2. **Disk-full and OOM: not seen.** No task stopped for memory, the largest attempt peaked at 4.5 GB of disk and 0.7 GB of memory, and the only non-poison errors were 2 `PACKAGE_FAILED` in seed 33. The prediction assumed several California copies would run on one task. In practice the California jobs arrived late in the trace (549–1171 s), behind a backlog, and most were still QUEUED or RUNNING when the drain ended, so copies never piled up.
+3. **Head-of-line blocking: far worse than predicted.** Small p95 was 835–1335 s against a predicted 2–5 minutes, and 1–27 jobs per run never started at all. This is overload, not just blocking. The traces offer 38–55 GB in 20 minutes (115–165 GB/h), but the system converted about 50 GB/h, partly because duplicates spent capacity on work already done. ρ 0.7 was computed from `estimates.json`, which was profiled with one job per task and no duplicates, so the real utilisation was well above 1.
+4. **Poison jobs never left: as predicted, but with far fewer attempts.** Every P1, P2 and P4 job was still RUNNING at the end, with 2–6 attempts each, not the predicted 30–60: with every slot busy, a returned poison message waited for a free worker. P6 converted to GeoPackage (seed 11), as the prediction allowed.
+5. **Crashes: as predicted.** Workers exited and ECS replaced them (2, 4 and 2 task restarts). Attempts with no recorded outcome (crashed, killed alongside a crash, or still running when the drain ended) were 24, 32 and 24.
+6. **Incorrect outputs: as predicted, on every run.** verify flagged 23–35 jobs per run, mostly `status_regression` (a later attempt after a success), plus 4–8 `mixed_attempt` (a stale upload overwrote the committed object). They appeared on every seed, not only where California jobs ran.
+7. **Healthy jobs failed: 0, as predicted.** Nothing is permanent at baseline, so the damage shows up as duplicates, latency and unfinished jobs instead.
 
 # Phase 2 predictions (step 2.2-B)
 
