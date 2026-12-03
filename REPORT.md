@@ -101,3 +101,39 @@ Observations:
 Outcome: 
 
 Prediction versus result, one gap per run: 
+
+# Phase 4 predictions (step 4.3-A)
+
+Filled before the first `p4-` run and left alone after that; **Compare** is filled at step 4.4 from `results/p4/<run>/jobs.csv`. AWS numbers only (`gc-ikwo`). Locked at: Nov 30, 2026 (this commit).
+
+**Setup for every run:** T-mixed (`traces/p4-mixed-s11.csv`, `-s22`, `-s33`: 30 minutes, ρ ≈ 0.7, λ = 0.0652 jobs/s; 113, 98 and 124 jobs), `config/estimates.json` v1 (`small_threshold_s` = 122.2 s), 4 workers, `WORKER_CONCURRENCY=fixed-1` (one job per 1-vCPU task, so the 4 tasks act as 4 servers; the same for all four configurations), `LEASE_MODE=fixed-12h`, no chaos (3.2 isn't merged).
+
+**What the mix looks like with v1:** only `fl` and `ca` jobs are large. They're 15% of jobs (mean 177 s) but 62% of the work; small jobs are 85% (mean 19 s). Overall E[S] = 42.9 s and E[S²] = 5,775 s² (Cs² = 2.1), so FCFS waits are driven by the few large jobs.
+
+## Prediction
+
+Mean queue wait (time from submitted to started), from M/G/4 (Allen–Cunneen) for the shared pool, the non-preemptive priority formula for small-first, and M/G/2 for each split pool:
+
+| Run | Small-job wait | Large-job wait | Small-job turnaround |
+| --- | --- | --- | --- |
+| `p4-shared-fcfs` (baseline) | ~24 s | ~24 s | ~43 s |
+| `p4-shared-small-first` | ~10 s | ~33 s | ~29 s |
+| `p4-shared-weighted` | between FCFS and small-first | between FCFS and small-first | between |
+| `p4-split` (2 + 2 workers) | ~11 s | ~273 s | ~31 s |
+
+**What I expect to see:** small-first gives small jobs the best turnaround at a small cost to large ones. Split pools isolate small jobs just as well, but the large pool runs at about 87% load, so large jobs wait several minutes: splitting by job *count* rather than by *work* loses the benefit of one shared pool.
+
+**What would prove this wrong:** small-first not beating FCFS for small jobs, or split pools not hurting large jobs.
+
+**Stats:** about 85–105 small jobs per run (seed 22 is the smallest trace), so small-job p99 is reported per run only where a run has at least 100 small jobs, and otherwise from the three seeds pooled. About 15–19 large jobs per run, so large jobs get medians only. The small-job turnaround CDF pools all three seeds.
+
+## Phase 4 record
+
+| Run | Seed | Small p50 / p95 / p99 turnaround (s) | Large p50 turnaround (s) | Notes |
+| --- | --- | --- | --- | --- |
+| `p4-shared-fcfs` | 11 / 22 / 33 | | | |
+| `p4-shared-small-first` | 11 / 22 / 33 | | | |
+| `p4-shared-weighted` | 11 / 22 / 33 | | | |
+| `p4-split` | 11 / 22 / 33 | | | |
+
+**Compare (4.4):**
