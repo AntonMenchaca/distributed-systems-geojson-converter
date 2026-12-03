@@ -137,3 +137,20 @@ Mean queue wait (time from submitted to started), from M/G/4 (Allen–Cunneen) f
 | `p4-split` | 11 / 22 / 33 | | | |
 
 **Compare (4.4):**
+
+## Revision before the remaining runs (Dec 3, 2026)
+
+**Why:** the first run, `results/p4/p4-shared-fcfs-ikwo-s11/` (`INCOMPLETE`), overloaded. When the trace ended, 35 jobs were still queued, and 17 of 113 weren't finished 600 s later. Measured from its 96 finished jobs (`jobs.csv`): conversion took 1.20× the v1 prediction (1-vCPU workers vs. the 2-vCPU profiling task), and a whole job (download + convert + package + upload) took **1.80×**. `config/estimates.json` v1 predicts conversion time, so the rate above put the real load at **ρ ≈ 1.24**, not 0.7. Finding: routing by predicted conversion is fine, but capacity has to be planned on whole-job time.
+
+**What changes:** the remaining runs use λ = 0.0367 jobs/s, from processing times fitted on that run (shp 0.69 + 0.1078 × MiB; fgdb 0.11 + 0.0897 × MiB; gpkg 0.13 + 0.0976 × MiB), so ρ ≈ 0.7. New traces: `traces/p4-mixed-r2-s11.csv`, `-s22`, `-s33` (30 minutes; 58, 51 and 77 jobs). New run names: `p4-<config>-r2-ikwo-s<seed>`. Everything else is unchanged (v1 routing, 4 workers, `fixed-1`, `fixed-12h`, no chaos). The s11 run stays in the record as the overload case.
+
+**Revised prediction** (same models, with whole-job processing time: small E[S] = 34 s, large E[S] = 314 s; large jobs are still 62% of the work):
+
+| Run | Small-job turnaround | Large-job turnaround |
+| --- | --- | --- |
+| `p4-shared-fcfs-r2` | ~77 s | ~357 s |
+| `p4-shared-small-first-r2` | ~52 s | ~372 s |
+| `p4-shared-weighted-r2` | between FCFS and small-first | between |
+| `p4-split-r2` (2 + 2) | ~54 s | ~797 s (large pool ρ ≈ 0.87) |
+
+**Stats:** about 43–65 small jobs per run (about 160 across the three seeds), so small-job p99 comes from the seeds pooled; large jobs (about 8–12 per run) get medians.
