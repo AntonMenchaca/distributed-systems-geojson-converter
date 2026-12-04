@@ -183,10 +183,10 @@ func (p *Processor) Handle(ctx context.Context, m Message) {
 	}
 	downloadMS := time.Since(t).Milliseconds()
 
-	// pause_s freezes the claimed job, and heartbeats with it, before ogr2ogr starts.
-	// crash_at then kills at a fraction of convert progress on epoch 1 only; a later
-	// claim converts through. slow stretches the gaps between those ticks without
-	// stopping heartbeats.
+	// pause_s freezes the first claim (epoch 1), and heartbeats with it, before ogr2ogr
+	// starts; a redelivery returns at once. crash_at then kills at a fraction of convert
+	// progress on epoch 1 only; a later claim converts through. slow stretches the gaps
+	// between those ticks without stopping heartbeats.
 	if err := guard.Hold(jobCtx); err != nil {
 		if !p.lost(jobCtx, lease, leaseErr, logger) {
 			logger.Error("chaos pause interrupted", "error", err.Error())
