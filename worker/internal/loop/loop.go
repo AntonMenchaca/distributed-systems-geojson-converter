@@ -34,8 +34,9 @@ type Config struct {
 	SQS         SQSAPI
 	Policy      Policy // SCHED_POLICY: picks the queue for each receive; nil reads QueueURL only
 	QueueURL    string
-	Concurrency int   // WORKER_CONCURRENCY=fixed-<n>
-	WaitSeconds int32 // long-poll wait; 20 is SQS's maximum
+	Concurrency int     // fixed-<n> when Budget is nil
+	Budget      *Budget // WORKER_CONCURRENCY: fixed-<n>, one or mem-budget (budget.go)
+	WaitSeconds int32   // long-poll wait; 20 is SQS's maximum
 	// VisibilityTimeoutS overrides the queue's visibility for received messages; 0 keeps the
 	// queue default (30 s, LEASE_MODE=fixed-30s). LEASE_MODE=fixed-12h sets 43200 here: SQS
 	// allows 12 h only at receive time and rejects extending a message past 12 h from receipt.
@@ -45,9 +46,9 @@ type Config struct {
 }
 
 type Loop struct {
-	cfg   Config
-	slots chan struct{} // one token per running job
-	wg    sync.WaitGroup
+	cfg    Config
+	budget *Budget
+	wg     sync.WaitGroup
 }
 
 func New(cfg Config) *Loop {
@@ -57,7 +58,10 @@ func New(cfg Config) *Loop {
 	if cfg.Policy == nil {
 		cfg.Policy = fcfs{cfg.QueueURL}
 	}
-	return &Loop{cfg: cfg, slots: make(chan struct{}, cfg.Concurrency)}
+	if cfg.Budget == nil {
+		cfg.Budget = NewFixed(cfg.Concurrency)
+	}
+	return &Loop{cfg: cfg, budget: cfg.Budget}
 }
 
 // Run polls until ctx is cancelled, then waits for running jobs. SHUTDOWN_MODE=ignore: on
@@ -81,17 +85,13 @@ const sqsMaxBatch = 10
 // because a 20 s wait on an empty small queue would leave large jobs waiting.
 const multiQueueWaitS = 1
 
-// receiveOnce asks SQS for at most as many messages as there are free slots,
-// so the worker never holds a message, and its lease, that it cannot start.
+// receiveOnce asks SQS for at most as many messages as the budget can start, so the
+// worker does not hold a message, and its lease, for work it has no room for.
 func (l *Loop) receiveOnce(ctx context.Context) error {
-	free := cap(l.slots) - len(l.slots)
+	free := l.budget.Free()
 	if free == 0 {
 		// Wait for any job to finish, then let the next call recount.
-		select {
-		case l.slots <- struct{}{}:
-			<-l.slots
-		case <-ctx.Done():
-		}
+		l.budget.WaitFree(ctx)
 		return nil
 	}
 	// SCHED_POLICY: try the policy's queues in order and take the first that has messages.
@@ -118,11 +118,21 @@ func (l *Loop) receiveOnce(ctx context.Context) error {
 		}
 	}
 	for _, m := range out.Messages {
-		l.slots <- struct{}{} // never blocks: only this goroutine acquires, and we asked for <= free
-		l.wg.Add(1)
 		msg := Message{ID: aws.ToString(m.MessageId), Body: aws.ToString(m.Body), ReceiptHandle: aws.ToString(m.ReceiptHandle), QueueURL: queue, ReceivedAt: time.Now()}
+		// fixed-<n> and one: never waits, only this goroutine starts jobs and we asked for
+		// <= free. mem-budget: the message's size is known only now; if it does not fit
+		// next to the running jobs, wait here for them to release enough. If ctx ends
+		// first, the message is not started and returns after its visibility timeout.
+		need := l.budget.Need(msg.Body)
+		if !l.budget.TryStart(need) {
+			l.cfg.Logger.Info("waiting for budget", "message_id", msg.ID, "need_mem_mb", need.MemMB, "need_disk_mb", need.DiskMB)
+			if !l.budget.Start(ctx, need) {
+				continue
+			}
+		}
+		l.wg.Add(1)
 		go func() {
-			defer func() { <-l.slots; l.wg.Done() }()
+			defer func() { l.budget.Release(need); l.wg.Done() }()
 			l.cfg.Handle(ctx, msg)
 		}()
 	}
