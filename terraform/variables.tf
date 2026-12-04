@@ -133,6 +133,16 @@ variable "dlq_max_receives" {
   }
 }
 
+variable "error_classify" {
+  description = "off = every convert failure retries (baseline); gdal = permanent GDAL errors mark FAILED and delete the message"
+  type        = string
+  default     = "off"
+  validation {
+    condition     = contains(["off", "gdal"], var.error_classify)
+    error_message = "error_classify: off or gdal."
+  }
+}
+
 variable "worker_concurrency" {
   type    = string
   default = "fixed-4"

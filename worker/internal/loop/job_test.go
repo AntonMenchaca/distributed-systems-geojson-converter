@@ -228,7 +228,9 @@ func geojsonParseErr() error {
 func TestPermanentConvertFailureFailsJobAndDeletes(t *testing.T) {
 	tr := &trace{}
 	store := &fakeStore{tr: tr}
-	newProcessor(t, tr, store, geojsonParseErr()).Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+	p := newProcessor(t, tr, store, geojsonParseErr())
+	p.ErrorClassify = "gdal"
+	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
 	want := "claim:j1:task-1,download:datasets/dc.geojson,convert:gpkg:defaults:local-x_dc_j1:dc," +
 		"fail:j1:CONVERT_FAILED,delete:rh"
 	if got := strings.Join(tr.events, ","); got != want {
@@ -239,12 +241,28 @@ func TestPermanentConvertFailureFailsJobAndDeletes(t *testing.T) {
 	}
 }
 
+// With ERROR_CLASSIFY=off (the baseline), even a permanent GDAL error stays transient: the
+// job is not marked FAILED and the message stays on the queue to retry.
+func TestErrorClassifyOffTreatsPermanentAsTransient(t *testing.T) {
+	tr := &trace{}
+	store := &fakeStore{tr: tr}
+	p := newProcessor(t, tr, store, geojsonParseErr())
+	p.ErrorClassify = "off"
+	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+	got := strings.Join(tr.events, ",")
+	if store.failPermanent || strings.Contains(got, "delete:") {
+		t.Fatalf("events %s, failPermanent %v: ERROR_CLASSIFY=off must keep convert failures transient", got, store.failPermanent)
+	}
+}
+
 // If this attempt is no longer the current one, its failure is not recorded, so the message
 // must stay: the newer attempt owns the job and will finish it.
 func TestPermanentFailureStaleEpochKeepsMessage(t *testing.T) {
 	tr := &trace{}
 	store := &fakeStore{tr: tr, failErr: jobstore.ErrStaleEpoch}
-	newProcessor(t, tr, store, geojsonParseErr()).Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+	p := newProcessor(t, tr, store, geojsonParseErr())
+	p.ErrorClassify = "gdal"
+	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
 	if got := strings.Join(tr.events, ","); strings.Contains(got, "delete:") {
 		t.Fatalf("events %s: a stale attempt must not delete the message", got)
 	}
@@ -254,7 +272,9 @@ func TestPermanentFailureStaleEpochKeepsMessage(t *testing.T) {
 func TestPermanentFailureStoreErrorKeepsMessage(t *testing.T) {
 	tr := &trace{}
 	store := &fakeStore{tr: tr, failErr: errors.New("dynamodb unavailable")}
-	newProcessor(t, tr, store, geojsonParseErr()).Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+	p := newProcessor(t, tr, store, geojsonParseErr())
+	p.ErrorClassify = "gdal"
+	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
 	if got := strings.Join(tr.events, ","); strings.Contains(got, "delete:") {
 		t.Fatalf("events %s: an unrecorded failure must not delete the message", got)
 	}
@@ -275,7 +295,9 @@ func TestOOMConvertFailureIsTransient(t *testing.T) {
 	tr := &trace{}
 	store := &fakeStore{tr: tr}
 	oom := &gdal.ConvertError{Format: "gpkg", Err: errors.New("signal: killed")}
-	newProcessor(t, tr, store, oom).Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+	p := newProcessor(t, tr, store, oom)
+	p.ErrorClassify = "gdal"
+	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
 	got := strings.Join(tr.events, ",")
 	if store.failPermanent || strings.Contains(got, "delete:") {
 		t.Fatalf("events %s, failPermanent %v: an OOM kill must stay transient", got, store.failPermanent)

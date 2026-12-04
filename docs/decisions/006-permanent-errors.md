@@ -18,17 +18,19 @@ Step 3.3-B ends jobs that can never succeed instead of retrying them. Before it,
 **Why:** each message is deterministic. The same file and format fail the same way on every attempt, so a retry cannot succeed. The messages come from running the worker's own `ogr2ogr` command on the poison files (section 3), not from guesses.
 
 - **P2 depends on the format.** GeoPackage accepts mixed geometry and converts all 1,000 features, so P2 is permanent only for `shp` and `fgdb`. The step plan says "P2 is permanent"; this narrows it.
+- **P3 and P6 do not fail `ogr2ogr`.** P3 (field names colliding at 10 characters) exits 0 in all three formats; Shapefile prints two `Warning 6` lines laundering `building_height_m` → `building_h` and `building_height_ft` → `building_1`. P6 (invalid UTF-8 inside attribute strings) also exits 0 in all three formats (including GeoPackage, matching the `p1-base` run) with no encoding error. Neither is a permanent-error rule.
 - **P4 keeps GDAL's default limit.** With `OGR_GEOJSON_MAX_OBJ_SIZE=0`, GDAL converts P4 to a 168 MB GeoPackage with one feature in about two minutes. So "permanent" is a choice to keep the 200 MB default. Lifting it needs a memory measurement and a new knob. Decided: keep the default.
 - **No message means transient.** An `ogr2ogr` killed for memory ends with a signal and no GDAL text, so an OOM retries. So does any error that is not an `ogr2ogr` failure (download, upload, `ogrinfo`).
-- **Warnings never classify.** The control shapefile prints `Warning 6: Normalized/laundered field name` and exits 0. Only a failed run is matched.
+- **Warnings never classify.** The control shapefile prints `Warning 6: Normalized/laundered field name` and exits 0. Only a failed run is matched, and each rule is anchored to `^ERROR \d+: ` so a `Warning` line containing a rule phrase cannot match.
 - **The whole stderr is matched, not the 2 KB tail.** The key line sits above a driver list of about 1 KB, so a long warning block could push it out of the tail that the log shows. `gdal.ConvertError` carries the full stderr.
 
 ## 2. How a permanent failure ends the job
 
 **Decision:**
 
-- The worker calls `Fail(permanent=true)`, which sets `FAILED`, and then deletes the message. It deletes only if the failure was recorded. A stale epoch or a store error keeps the message, because the job is not `FAILED`.
-- `Claim` refuses `FAILED` as well as `SUCCEEDED`, in both commit modes, and returns `ErrAlreadyFailed`. A redelivered message for a `FAILED` job is deleted without converting. A transient `Fail` leaves the status alone, so its redelivery can still claim.
+- Controlled by the worker knob `ERROR_CLASSIFY=off|gdal` (baseline `off` in `knobs.md`, `docker-compose.yml`, and Terraform). With `off`, every convert failure is treated as transient so the naive "poison retries forever" baseline remains reproducible.
+- With `ERROR_CLASSIFY=gdal`, the worker calls `Fail(permanent=true)`, which sets `FAILED`, and then deletes the message. It deletes only if the failure was recorded. A stale epoch or a store error keeps the message, because the job is not `FAILED`.
+- `Claim` refuses `FAILED` as well as `SUCCEEDED` unconditionally, in both commit modes and regardless of `ERROR_CLASSIFY`, returning `ErrAlreadyFailed`. A redelivered message for a `FAILED` job is deleted without converting. A transient `Fail` leaves the status alone, so its redelivery can still claim.
 - `CHAOS_INVALID` was already marked permanent. It now deletes its message too.
 
 **Why:** without the claim fence, a duplicate or late delivery of a `FAILED` job would claim it again, convert it again and fail again. Deleting the message only after `FAILED` is recorded means a lost write cannot drop a job that is still live.
@@ -50,7 +52,9 @@ The command is the one in `worker/internal/gdal/runner.go` under the default pro
 | control (valid) | 5,243,057 | exit 0 | exit 0, `Warning 6` only | exit 0 | 0 / 82 / 0 |
 | P1 | 256,972 | exit 1 | exit 1 | exit 1 | 1,117 each |
 | P2 | 197,291 | exit 0, 1,000 features, mixed types kept | exit 1 | exit 1 | 0 / 327 / 152 |
+| P3 | 257,917 | exit 0 | exit 0, `Warning 6` (laundered colliding field names) | exit 0 | 0 / 161 / 0 |
 | P4 | 259,815,570 | exit 1 | exit 1 | exit 1 | 1,283 each |
+| P6 | 259,857 | exit 0 | exit 0, `Warning 6` only | exit 0 | 0 / 82 / 0 |
 
 Messages:
 
@@ -110,8 +114,8 @@ docker compose run --rm tools python tools/verify.py --run-id local-p1-check --o
 
 - **Worker** (`worker/internal/gdal`, `worker/internal/loop`): the module does not build on Windows (`measure` uses `syscall.Rusage`), so run `go vet ./... && go test ./...` on Linux or in a Go container. The real-GDAL tests run with `docker build -f worker/Dockerfile --target test .`.
   - Classifier: `TestTruncatedJSONIsPermanent`, `TestTruncatedJSONIsPermanentWhenBuriedInWarnings`, `TestOOMIsNotPermanent`, `TestWarningsAloneAreNotPermanent`, `TestP4IsPermanentInEveryFormat`, `TestMixedGeometryIsPermanentOnlyForItsFormat`, `TestNonConvertErrorsAreTransient`, `TestConvertErrorMessageKeepsTheLogTail`.
-  - Real GDAL: `TestRealGDALFailuresClassify` (five cases), `TestRealGDALMixedGeometryConvertsToGeoPackage`.
-  - Worker behavior: `TestPermanentConvertFailureFailsJobAndDeletes`, `TestPermanentFailureStaleEpochKeepsMessage`, `TestPermanentFailureStoreErrorKeepsMessage`, `TestAlreadyFailedDeletesWithoutConverting`, `TestOOMConvertFailureIsTransient`.
+  - Real GDAL: `TestRealGDALFailuresClassify` (five cases), `TestRealGDALMixedGeometryConvertsToGeoPackage`, `TestRealGDALP4OverObjectSizeLimitClassifiesPermanent`.
+  - Worker behavior: `TestPermanentConvertFailureFailsJobAndDeletes`, `TestErrorClassifyOffTreatsPermanentAsTransient`, `TestPermanentFailureStaleEpochKeepsMessage`, `TestPermanentFailureStoreErrorKeepsMessage`, `TestAlreadyFailedDeletesWithoutConverting`, `TestOOMConvertFailureIsTransient`.
 - **Jobstore:** `DYNAMODB_ENDPOINT=<DynamoDB Local> go test ./...` in `jobstore/`. Without the variable the tests skip. New: `TestClaimAfterFailedReturnsErrAlreadyFailed`, `TestTransientFailLeavesJobClaimable`. All 11 passed against DynamoDB Local.
 
 ## 6. Consequences and open items

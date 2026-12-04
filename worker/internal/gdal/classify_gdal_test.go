@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -62,6 +63,27 @@ func TestRealGDALMixedGeometryConvertsToGeoPackage(t *testing.T) {
 	}
 	if stats.FeatureCount != 2 {
 		t.Fatalf("FeatureCount = %d, want 2", stats.FeatureCount)
+	}
+}
+
+// P4: a single GeoJSON feature larger than OGR_GEOJSON_MAX_OBJ_SIZE. We lower the limit to 1 MB
+// here so the test runs in milliseconds instead of generating a 220 MB file.
+func TestRealGDALP4OverObjectSizeLimitClassifiesPermanent(t *testing.T) {
+	requireGDAL(t)
+	t.Setenv("OGR_GEOJSON_MAX_OBJ_SIZE", "1")
+	dir := t.TempDir()
+	p4 := filepath.Join(dir, "p4.geojson")
+	huge := `{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"pad":"` +
+		strings.Repeat("x", 1500000) +
+		`"},"geometry":{"type":"Point","coordinates":[-77.0,38.9]}}]}`
+	mustWrite(t, p4, huge)
+
+	_, err := Convert(context.Background(), p4, t.TempDir(), "gpkg", "defaults", target)
+	if err == nil {
+		t.Fatal("Convert succeeded; want OGR_GEOJSON_MAX_OBJ_SIZE failure")
+	}
+	if !Permanent(err) {
+		t.Fatalf("Permanent = false, want true for P4 error: %v", err)
 	}
 }
 

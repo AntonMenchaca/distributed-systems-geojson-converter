@@ -65,6 +65,9 @@ type Processor struct {
 	// attempt-{epoch}/ prefix and deletes it if the commit is rejected as stale; blind
 	// keeps one shared key per job.
 	CommitMode jobstore.CommitMode
+	// ErrorClassify is ERROR_CLASSIFY. gdal classifies permanent ogr2ogr failures as
+	// FAILED and deletes the message; off (baseline) treats every convert failure as transient.
+	ErrorClassify string
 	// LeaseMode is LEASE_MODE. heartbeat starts a Lease for each job; fixed modes do not.
 	LeaseMode  string
 	LeaseS     int32         // LEASE_S when LeaseMode=heartbeat
@@ -213,9 +216,9 @@ func (p *Processor) Handle(ctx context.Context, m Message) {
 			}
 			return
 		}
-		// A permanent failure ends the job as FAILED and drops the message; a transient one
-		// leaves both for SQS to redeliver (and for the DLQ to catch if it keeps failing).
-		permanent := gdal.Permanent(err)
+		// With ERROR_CLASSIFY=gdal, a permanent failure ends the job as FAILED and drops
+		// the message; otherwise (and for transient errors) both stay for SQS to redeliver.
+		permanent := p.ErrorClassify == "gdal" && gdal.Permanent(err)
 		if p.fail(ctx, qm.JobID, epoch, "CONVERT_FAILED", err, permanent, logger, obs) {
 			p.deleteMessage(ctx, m, logger)
 		}

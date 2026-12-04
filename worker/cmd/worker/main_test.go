@@ -21,8 +21,8 @@ func TestLoadConfigBaselineDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Concurrency != 4 || cfg.LeaseMode != "fixed-30s" || cfg.CommitMode != "blind" || cfg.Profile != "defaults" || cfg.MeasureProfile {
-		t.Fatalf("defaults %+v, want fixed-4 / fixed-30s / blind / defaults, PROFILE off (knobs.md baselines)", cfg)
+	if cfg.Concurrency != 4 || cfg.LeaseMode != "fixed-30s" || cfg.CommitMode != "blind" || cfg.ErrorClassify != "off" || cfg.Profile != "defaults" || cfg.MeasureProfile {
+		t.Fatalf("defaults %+v, want fixed-4 / fixed-30s / blind / off / defaults, PROFILE off (knobs.md baselines)", cfg)
 	}
 }
 
@@ -48,7 +48,7 @@ func TestLoadConfigParsesFixedConcurrency(t *testing.T) {
 func TestLoadConfigRejectsUnknownOrUnbuiltKnobs(t *testing.T) {
 	for k, v := range map[string]string{
 		"WORKER_CONCURRENCY": "fixed-0", "LEASE_MODE": "forever", "COMMIT_MODE": "yolo",
-		"GDAL_PROFILE": "tuned", "BUCKET": "",
+		"ERROR_CLASSIFY": "all", "GDAL_PROFILE": "tuned", "BUCKET": "",
 	} {
 		if _, err := loadConfig(env(with(k, v))); err == nil {
 			t.Errorf("%s=%q accepted; want a startup error", k, v)

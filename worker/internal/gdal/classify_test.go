@@ -64,6 +64,11 @@ func TestWarningsAloneAreNotPermanent(t *testing.T) {
 	if Permanent(convertErr("shp", warnOnly)) {
 		t.Fatal("a warning is not a failure; only the ERROR lines decide")
 	}
+	// Rules are anchored to ERROR <n>: lines, so a matching phrase inside a Warning must not classify.
+	warnWithPhrase := "Warning 1: Unsupported geometry type in metadata\n"
+	if Permanent(convertErr("fgdb", warnWithPhrase)) {
+		t.Fatal("a Warning line containing a rule phrase must not classify as permanent")
+	}
 }
 
 func TestP4IsPermanentInEveryFormat(t *testing.T) {
