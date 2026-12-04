@@ -1,0 +1,3 @@
+task_id,service,last_status,started_at,stopped_at,stop_code,stopped_reason
+9cafdff70a90,api,running,2026-11-29T22:42:11.354Z,,,
+df495e9d1146,worker,running,2026-11-29T22:47:19.735Z,2026-11-29T22:47:19.725Z,exit 0,

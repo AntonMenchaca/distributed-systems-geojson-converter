@@ -1,0 +1,37 @@
+{
+  "run_id": "p1-base-anton-s22",
+  "phase": "p1",
+  "owner": "anton",
+  "account_prefix": "gc-anton",
+  "git_sha": "8f41dac5978872d2694e56444d13e58ca8f4f912-dirty",
+  "gdal_version": "3.13.3",
+  "trace_file": "traces/fail-s22.csv",
+  "seed": 22,
+  "knobs": {
+    "ADMISSION": "off",
+    "COMMIT_MODE": "blind",
+    "DLQ_MAX_RECEIVES": "0",
+    "GDAL_PROFILE": "defaults",
+    "INPUT_MODE": "download",
+    "LEASE_MODE": "fixed-30s",
+    "POOL_LAYOUT": "shared",
+    "QUEUE_LAYOUT": "single",
+    "SCALER": "fixed",
+    "SCALER_COOLDOWN": "none",
+    "SCHED_POLICY": "fcfs",
+    "SHP_LIMIT_MODE": "none",
+    "SHUTDOWN_MODE": "ignore",
+    "SPECULATE": "off",
+    "SPLIT_K": "1",
+    "TASK_SHAPE": "4x1-4-20gb",
+    "UPLOAD_MODE": "proxy-buffer",
+    "WORKER_CONCURRENCY": "fixed-4",
+    "WORKER_IMAGE": "gdal-full"
+  },
+  "task_defs": {
+    "api": "arn:aws:ecs:us-east-1:148831131433:task-definition/gc-anton-api-task:3",
+    "worker": "arn:aws:ecs:us-east-1:148831131433:task-definition/gc-anton-worker-task:3"
+  },
+  "started_at": "2026-11-30T00:35:18.048Z",
+  "estimates_version": "v1"
+}

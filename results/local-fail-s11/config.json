@@ -1,0 +1,25 @@
+{
+  "run_id": "local-fail-s11",
+  "phase": "local",
+  "owner": null,
+  "account_prefix": "local",
+  "git_sha": "7ffa75d3109206ecc11bfa8c21eb87195a03cffc",
+  "gdal_version": "3.13.3",
+  "trace_file": "traces/local-fail-s11.csv",
+  "seed": 11,
+  "knobs": {
+    "COMMIT_MODE": "blind",
+    "GDAL_PROFILE": "defaults",
+    "LEASE_MODE": "fixed-30s",
+    "QUEUE_LAYOUT": "single",
+    "SCHED_POLICY": "fcfs",
+    "SHUTDOWN_MODE": "ignore",
+    "WORKER_CONCURRENCY": "fixed-4"
+  },
+  "task_defs": {
+    "api": "sha256:b95b7f30e5a89ea0170df59dc7a774a4add095c499d2f7eb12902596b2e6cdb2",
+    "worker": "sha256:39cf93df000b51c7412e828e8a43e7ffbb69621bf7832f1580a65bca12317344"
+  },
+  "started_at": "2026-11-29T22:42:22.147Z",
+  "estimates_version": "v1"
+}

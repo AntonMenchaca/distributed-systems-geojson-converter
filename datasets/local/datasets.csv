@@ -2,3 +2,6 @@ dataset_id,s3_key,bytes,features,geometry_type,vertex_count,attribute_count,sha2
 dc,datasets/dc.geojson,23611576,77851,Polygon,544999,2,4942462cb34a4aa888f845ed367eed09eda566830a147992af027bb6a0e5f804,https://minedbuildings.z5.web.core.windows.net/legacy/usbuildings-v2/DistrictofColumbia.geojson.zip
 pts-1k,datasets/pts-1k.geojson,150708,1000,Point,1000,2,1678ebf5b8d5e0be04b58fe8843ee94f0b08f56803b6fe83397202cc1f076941,synthetic:local/gen_synthetic.py
 polys-10k,datasets/polys-10k.geojson,2567964,10000,Polygon,50000,2,b72f5078b4752df1cbb8f6e8497263c5cbf77df656d99c5138293c952230e51f,synthetic:local/gen_synthetic.py
+p1,datasets/p1.geojson,256972,,,,,dfe257e681349afdedbdf43d973b7471f4f1446cad8105ce0951956716e9ddb4,synthetic:tools/gen_geojson.py --poison P1 --seed 11
+p2,datasets/p2.geojson,197291,1000,LineString|Point|Polygon,2665,2,a0ad7dde064a7735a7f6f7c61213066054fdc66c49414c317130eb0df0e54a1f,synthetic:tools/gen_geojson.py --poison P2 --seed 11
+p6,datasets/p6.geojson,259857,,,,,f5811bdcf5474a4924601542606bfd2c81f36a54d0df3eecdb9d4d4e7d9892f6,synthetic:tools/gen_geojson.py --poison P6 --seed 11

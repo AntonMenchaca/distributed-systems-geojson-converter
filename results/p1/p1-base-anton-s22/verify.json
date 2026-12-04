@@ -1,0 +1,239 @@
+{
+  "version": "v0",
+  "passed": false,
+  "complete": false,
+  "unfinished": [
+    "90acf4a3-ccd2-4c7c-b281-03f1a600ee2f",
+    "ed56934a-764e-46aa-a6f3-c72360dce429",
+    "550c19d9-08e0-4a02-8833-8e38f3e00a5e",
+    "2136c72c-0f06-479d-9f04-a9e16d1a17bb",
+    "e00b369a-c1cd-4ff4-8342-e21902804ffe",
+    "1e22317c-802c-4b23-92f9-3f8a6e3c46df",
+    "bef7e434-e6c9-462a-bbe7-6514619745dd"
+  ],
+  "jobs": 94,
+  "checked": 87,
+  "status_counts": {
+    "SUCCEEDED": 87,
+    "RUNNING": 6,
+    "QUEUED": 1
+  },
+  "failures": [
+    {
+      "job_id": "b789abe7-ccee-44e1-aaa2-abc0cf4d3a97",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "a5be36cf-7eb1-45f3-b158-8aba0e90f062",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "a5be36cf-7eb1-45f3-b158-8aba0e90f062",
+      "check": "mixed_attempt",
+      "output_format": "shp"
+    },
+    {
+      "job_id": "51bd1122-a54b-45bd-80d4-07ef9c8deab6",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "d797123f-1242-4d88-85ce-a24809a3a02f",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "d797123f-1242-4d88-85ce-a24809a3a02f",
+      "check": "mixed_attempt",
+      "output_format": "shp"
+    },
+    {
+      "job_id": "d72e203f-9bd0-401b-9573-8ff327174905",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "920bf294-cdb4-4c09-a4f7-307674c55a9a",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "e54de4cf-9dba-4174-aa81-65e793d6a4a2",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "dfdbefc9-9f50-41dd-ac70-0b1a1c6a7932",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "17541c52-5f09-492a-9c2f-62fad48055f0",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "a19b83bf-062d-4b02-b7ef-c69b540ad49f",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "a19b83bf-062d-4b02-b7ef-c69b540ad49f",
+      "check": "mixed_attempt",
+      "output_format": "shp"
+    },
+    {
+      "job_id": "798ee265-bc54-4a4e-b3b9-2ff0a70374db",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "7912a12d-e088-4103-9dc6-5fe4af524142",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "f422e489-27b7-42b2-a176-c78833a36985",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "53fab3fb-7c98-44df-b3da-20273b75f7e6",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "2f16c62b-2c60-424b-bd0b-f2e9ac0b0e27",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "8c93a934-5b3f-4075-940a-92ac746a64d3",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "e433d375-d7bf-4496-984b-cd43b77a2b50",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "23c79458-ac01-4995-912a-5ee8dc653eae",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "23c79458-ac01-4995-912a-5ee8dc653eae",
+      "check": "mixed_attempt",
+      "output_format": "shp"
+    },
+    {
+      "job_id": "81206713-da23-48d2-8a66-7e48e5a1b13c",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "c4242222-7c9f-4ce2-bce0-fec1b52ec88e",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "76047b62-9bd9-48f8-9444-aaa6d13700e8",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "3d316eb7-a70c-4513-88f8-3a56ef3309bb",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "8f15dc28-821f-47d9-a7c0-ba3114cadab3",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "d4b59f72-b5c5-4202-b7a7-27cde1315a1a",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "d4b59f72-b5c5-4202-b7a7-27cde1315a1a",
+      "check": "mixed_attempt",
+      "output_format": "shp"
+    },
+    {
+      "job_id": "61d9a7bf-220a-46b7-9c9b-976ecb68aaf0",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "61d9a7bf-220a-46b7-9c9b-976ecb68aaf0",
+      "check": "mixed_attempt",
+      "output_format": "shp"
+    },
+    {
+      "job_id": "e67f7fff-e2d3-4e19-a12c-93ca1c27f92a",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "e67f7fff-e2d3-4e19-a12c-93ca1c27f92a",
+      "check": "mixed_attempt",
+      "output_format": "shp"
+    },
+    {
+      "job_id": "79b7e282-e6f0-4554-96ba-a5486acce299",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "fa9c94c0-d249-47da-b9ce-893db925aa20",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "e6b83202-d113-45fc-a15d-3ae7198de400",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "3da2ec4a-8d4b-4940-ae96-02c620e0d559",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "3da2ec4a-8d4b-4940-ae96-02c620e0d559",
+      "check": "mixed_attempt",
+      "output_format": "shp"
+    },
+    {
+      "job_id": "179e1899-b428-43df-ab52-c7a25bd22022",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "1984a071-eb66-4251-84dc-ce2e662cd0f2",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "dda6f969-a928-4e9b-88d6-f52f550957f5",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "6066e157-75bc-4078-9d84-7d4e81e7fb41",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    },
+    {
+      "job_id": "3a5aaedc-9a95-4dcf-be9a-102fc722b562",
+      "check": "status_regression",
+      "status": "SUCCEEDED"
+    }
+  ],
+  "run_id": "p1-base-anton-s22"
+}
