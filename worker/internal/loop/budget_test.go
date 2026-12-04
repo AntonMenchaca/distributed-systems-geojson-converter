@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -160,4 +161,81 @@ func (f *oneMsgSQS) ReceiveMessage(context.Context, *sqs.ReceiveMessageInput, ..
 	}
 	f.sent = true
 	return &sqs.ReceiveMessageOutput{Messages: []types.Message{{MessageId: aws.String("m1"), Body: aws.String(f.body), ReceiptHandle: aws.String("rh")}}}, nil
+}
+
+// renewSQS is oneMsgSQS that records visibility renewals.
+type renewSQS struct {
+	oneMsgSQS
+	mu      sync.Mutex
+	renewed []int32
+	at      []time.Time
+}
+
+func (f *renewSQS) ChangeMessageVisibility(_ context.Context, in *sqs.ChangeMessageVisibilityInput, _ ...func(*sqs.Options)) (*sqs.ChangeMessageVisibilityOutput, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.renewed = append(f.renewed, in.VisibilityTimeout)
+	f.at = append(f.at, time.Now())
+	return &sqs.ChangeMessageVisibilityOutput{}, nil
+}
+
+func (f *renewSQS) renewals() ([]int32, []time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]int32(nil), f.renewed...), append([]time.Time(nil), f.at...)
+}
+
+// A message that does not fit is held while running jobs finish. Its visibility is renewed
+// during the wait, so no other task takes it, and the job starts with ReceivedAt at the last
+// renewal, so a heartbeat lease arms from a live window.
+func TestBudgetWaitRenewsVisibilityUntilJobFits(t *testing.T) {
+	full := NewMemBudget(1500, 20480, testModels)
+	running := Need{MemMB: 1000, DiskMB: 10}
+	if !full.TryStart(running) {
+		t.Fatal("setup: first job refused")
+	}
+	body := `{"job_id":"j1","run_id":"r","input_key":"k","input_bytes":1048576,"output_format":"gpkg",` +
+		`"size_class":"large","est_work_s":5,"est_mem_mb":1200,"submitted_at":"2026-12-04T00:00:00Z"}`
+	fake := &renewSQS{oneMsgSQS: oneMsgSQS{body: body}}
+	got := make(chan Message, 1)
+	l := New(Config{SQS: fake, QueueURL: "q", Budget: full, VisibilityTimeoutS: 60, WaitRenewEvery: 10 * time.Millisecond,
+		Handle: func(_ context.Context, m Message) { got <- m }})
+	receivedBefore := time.Now()
+	done := make(chan error, 1)
+	go func() { done <- l.receiveOnce(context.Background()) }()
+
+	time.Sleep(60 * time.Millisecond)
+	select {
+	case <-got:
+		t.Fatal("started a 1200 MB job with 500 MB left")
+	default:
+	}
+	vis, _ := fake.renewals()
+	if len(vis) < 2 {
+		t.Fatalf("%d visibility renewals during a 60 ms wait every 10 ms, want >= 2", len(vis))
+	}
+	for _, v := range vis {
+		if v != 60 {
+			t.Fatalf("renewed visibility to %d s, want the receive-time 60 s", v)
+		}
+	}
+
+	full.Release(running)
+	var m Message
+	select {
+	case m = <-got:
+	case <-time.After(2 * time.Second):
+		t.Fatal("job did not start after the running job released its memory")
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	_, at := fake.renewals()
+	last := at[len(at)-1]
+	if !m.ReceivedAt.After(receivedBefore) || m.ReceivedAt.After(last) {
+		t.Fatalf("ReceivedAt %v, want the last renewal's start (<= %v, after receive %v)", m.ReceivedAt, last, receivedBefore)
+	}
+	if last.Sub(m.ReceivedAt) > 10*time.Millisecond {
+		t.Fatalf("ReceivedAt %v is %v before the last renewal; want it reset at each renewal", m.ReceivedAt, last.Sub(m.ReceivedAt))
+	}
 }

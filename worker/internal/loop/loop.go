@@ -41,8 +41,11 @@ type Config struct {
 	// queue default (30 s, LEASE_MODE=fixed-30s). LEASE_MODE=fixed-12h sets 43200 here: SQS
 	// allows 12 h only at receive time and rejects extending a message past 12 h from receipt.
 	VisibilityTimeoutS int32
-	Handle             func(context.Context, Message)
-	Logger             *slog.Logger
+	// WaitRenewEvery is how often a message held while it waits for budget (mem-budget)
+	// has its visibility renewed; 0 means a third of its visibility window.
+	WaitRenewEvery time.Duration
+	Handle         func(context.Context, Message)
+	Logger         *slog.Logger
 }
 
 type Loop struct {
@@ -126,7 +129,7 @@ func (l *Loop) receiveOnce(ctx context.Context) error {
 		need := l.budget.Need(msg.Body)
 		if !l.budget.TryStart(need) {
 			l.cfg.Logger.Info("waiting for budget", "message_id", msg.ID, "need_mem_mb", need.MemMB, "need_disk_mb", need.DiskMB)
-			if !l.budget.Start(ctx, need) {
+			if !l.waitForBudget(ctx, &msg, need) {
 				continue
 			}
 		}
@@ -137,4 +140,51 @@ func (l *Loop) receiveOnce(ctx context.Context) error {
 		}()
 	}
 	return nil
+}
+
+// defaultVisibilityS is the queue's own visibility timeout (LEASE_MODE=fixed-30s), used when
+// the receive did not set one.
+const defaultVisibilityS = 30
+
+// waitForBudget holds msg until need fits (mem-budget), renewing its visibility every third
+// of its window so it does not reappear and run on another task too. Each renewal moves
+// msg.ReceivedAt to when it was sent, so a heartbeat lease armed in Handle starts from a live
+// window. The message is never returned to the queue: that would bump its receive count
+// toward DLQ_MAX_RECEIVES for a healthy job. It returns false, without starting the job, if
+// ctx ends or a renewal fails (the message may already be another task's).
+func (l *Loop) waitForBudget(ctx context.Context, msg *Message, need Need) bool {
+	window := l.cfg.VisibilityTimeoutS
+	if window == 0 {
+		window = defaultVisibilityS
+	}
+	every := l.cfg.WaitRenewEvery
+	if every == 0 {
+		every = time.Duration(window) * time.Second / 3
+	}
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		ch := l.budget.waitChange()
+		if l.budget.TryStart(need) {
+			return true
+		}
+		select {
+		case <-ch:
+		case <-tick.C:
+			sent := time.Now()
+			_, err := l.cfg.SQS.ChangeMessageVisibility(ctx, &sqs.ChangeMessageVisibilityInput{
+				QueueUrl:          aws.String(msg.QueueURL),
+				ReceiptHandle:     aws.String(msg.ReceiptHandle),
+				VisibilityTimeout: window,
+			})
+			if err != nil {
+				l.cfg.Logger.Error("renewing a message waiting for budget failed; not starting it",
+					"message_id", msg.ID, "error", err.Error())
+				return false
+			}
+			msg.ReceivedAt = sent
+		case <-ctx.Done():
+			return false
+		}
+	}
 }

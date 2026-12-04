@@ -62,13 +62,17 @@ type Need struct {
 	DiskMB float64
 }
 
-// The task's memory and disk are not all available to jobs. The worker process, the
-// container's base image and the OS page cache take some; these reserves leave room for
-// them. Rough figures, not fitted: the worker's own RSS is tens of MB, the gdal-full image
-// is about 1.5 GB of the task's ephemeral storage.
+// The task's memory and disk are not all available to jobs; these reserves leave room for
+// what else uses them. Rough figures, not fitted.
+//   - Memory: the worker process's own RSS (tens of MB) and the OS.
+//   - Disk: Fargate's ephemeral storage also holds the container image. gdal-full
+//     (ubuntu-full) is 1201 MiB compressed (docs/decisions/002-gdal-image.md), so likely
+//     well over 2 GiB unpacked; 4096 covers it. gdal-slim (alpine-small, 46 MiB compressed)
+//     needs far less, so the reserve is conservative there. The worker does not see
+//     WORKER_IMAGE, so one figure is used for both.
 const (
 	ReserveMemMB  = 256
-	ReserveDiskMB = 2048
+	ReserveDiskMB = 4096
 )
 
 // Budget tracks the jobs running on one task. It is safe for concurrent use: the loop
@@ -222,22 +226,6 @@ func (b *Budget) waitChange() <-chan struct{} {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.changed
-}
-
-// Start takes n's share, waiting for running jobs to release enough. It returns false
-// only if ctx ends first.
-func (b *Budget) Start(ctx context.Context, n Need) bool {
-	for {
-		ch := b.waitChange()
-		if b.TryStart(n) {
-			return true
-		}
-		select {
-		case <-ch:
-		case <-ctx.Done():
-			return false
-		}
-	}
 }
 
 // WaitFree blocks until a job ends or ctx ends.
