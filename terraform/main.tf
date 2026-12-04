@@ -43,6 +43,7 @@ locals {
     LEASE_MODE         = var.lease_mode
     COMMIT_MODE        = var.commit_mode
     DLQ_MAX_RECEIVES   = tostring(var.dlq_max_receives)
+    ERROR_CLASSIFY     = var.error_classify
     WORKER_CONCURRENCY = var.worker_concurrency
     SHUTDOWN_MODE      = var.shutdown_mode
     GDAL_PROFILE       = var.gdal_profile
@@ -152,6 +153,7 @@ module "api" {
     GIN_MODE     = "release"
     QUEUE_LAYOUT = var.queue_layout
     COMMIT_MODE  = var.commit_mode
+    UPLOAD_MODE  = var.upload_mode
     # Full catalog (H.1), not datasets/local (Compose smoke only). The image copies datasets/.
     DATASETS_CSV = "datasets/datasets.csv"
   })
@@ -194,6 +196,7 @@ module "worker" {
     WORKER_POOL        = each.value.pool
     LEASE_MODE         = var.lease_mode
     COMMIT_MODE        = var.commit_mode
+    ERROR_CLASSIFY     = var.error_classify
     GDAL_PROFILE       = var.gdal_profile
     SHUTDOWN_MODE      = var.shutdown_mode
     WORK_DIR           = "/tmp/jobs"

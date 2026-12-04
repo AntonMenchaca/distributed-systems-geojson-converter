@@ -62,10 +62,6 @@ variable "upload_mode" {
     condition     = contains(["proxy-buffer", "proxy-stream", "presigned"], var.upload_mode)
     error_message = "upload_mode: proxy-buffer, proxy-stream or presigned."
   }
-  validation {
-    condition     = var.upload_mode == "proxy-buffer"
-    error_message = "upload_mode: only proxy-buffer is implemented so far."
-  }
 }
 
 variable "queue_layout" {
@@ -112,10 +108,6 @@ variable "lease_mode" {
     condition     = contains(["fixed-30s", "fixed-12h", "heartbeat"], var.lease_mode)
     error_message = "lease_mode: fixed-30s, fixed-12h or heartbeat."
   }
-  validation {
-    condition     = var.lease_mode != "heartbeat"
-    error_message = "lease_mode: heartbeat is not implemented yet."
-  }
 }
 
 variable "commit_mode" {
@@ -124,10 +116,6 @@ variable "commit_mode" {
   validation {
     condition     = contains(["blind", "fenced"], var.commit_mode)
     error_message = "commit_mode: blind or fenced."
-  }
-  validation {
-    condition     = var.commit_mode == "blind"
-    error_message = "commit_mode: fenced is not implemented yet."
   }
 }
 
@@ -138,6 +126,16 @@ variable "dlq_max_receives" {
   validation {
     condition     = var.dlq_max_receives >= 0 && floor(var.dlq_max_receives) == var.dlq_max_receives
     error_message = "dlq_max_receives: a whole number >= 0."
+  }
+}
+
+variable "error_classify" {
+  description = "off = every convert failure retries (baseline); gdal = permanent GDAL errors mark FAILED and delete the message"
+  type        = string
+  default     = "off"
+  validation {
+    condition     = contains(["off", "gdal"], var.error_classify)
+    error_message = "error_classify: off or gdal."
   }
 }
 

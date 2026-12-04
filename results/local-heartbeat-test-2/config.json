@@ -1,0 +1,25 @@
+{
+  "run_id": "local-heartbeat-test-2",
+  "phase": "local",
+  "owner": null,
+  "account_prefix": "local",
+  "git_sha": "d0232735795e5610b6e09aa5f1b27e127eb6cfaf-dirty",
+  "gdal_version": "3.13.3",
+  "trace_file": "traces/local-pause-s90.csv",
+  "seed": null,
+  "knobs": {
+    "COMMIT_MODE": "blind",
+    "GDAL_PROFILE": "defaults",
+    "LEASE_MODE": "heartbeat",
+    "QUEUE_LAYOUT": "single",
+    "SCHED_POLICY": "fcfs",
+    "SHUTDOWN_MODE": "ignore",
+    "WORKER_CONCURRENCY": "fixed-4"
+  },
+  "task_defs": {
+    "api": "sha256:3b5a9ac3041c0e512eadc430d82e8e8c0c363bc901ff31d5f75b8fab97afca14",
+    "worker": "sha256:648fb0d1376cf3ac8acda109b390f5d35e21475d0a1c19a9288a90c21bc6ea3b"
+  },
+  "started_at": "2026-12-04T14:12:12.382Z",
+  "estimates_version": "v0"
+}

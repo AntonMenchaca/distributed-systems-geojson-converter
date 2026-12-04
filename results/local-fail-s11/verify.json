@@ -1,0 +1,27 @@
+{
+  "version": "v0",
+  "passed": false,
+  "complete": false,
+  "unfinished": [
+    "54afb1f7-7bfd-4650-b975-eeebeee3217f"
+  ],
+  "jobs": 430,
+  "checked": 429,
+  "status_counts": {
+    "SUCCEEDED": 429,
+    "RUNNING": 1
+  },
+  "failures": [
+    {
+      "job_id": "ef662913-a9e2-4a96-9f16-faf74a4328ef",
+      "check": "known_input",
+      "input_key": "datasets/p6.geojson"
+    },
+    {
+      "job_id": "efdf5da5-5728-4f70-9475-9e2a96f363e3",
+      "check": "known_input",
+      "input_key": "datasets/p6.geojson"
+    }
+  ],
+  "run_id": "local-fail-s11"
+}

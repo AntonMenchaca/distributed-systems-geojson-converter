@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,17 +20,36 @@ import (
 	"github.com/AntonMenchaca/distributed-systems-geojson-converter/worker/internal/gdal"
 	"github.com/AntonMenchaca/distributed-systems-geojson-converter/worker/internal/measure"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
+	"github.com/aws/smithy-go"
 )
 
-type trace struct{ events []string }
+type trace struct {
+	mu     sync.Mutex
+	events []string
+}
 
-func (tr *trace) add(e string) { tr.events = append(tr.events, e) }
+func (tr *trace) add(e string) {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	tr.events = append(tr.events, e)
+}
+
+func (tr *trace) join() string {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	return strings.Join(tr.events, ",")
+}
 
 type fakeStore struct {
 	jobstore.Store
-	tr       *trace
-	claimErr error
-	result   jobstore.Result
+	tr        *trace
+	claimErr  error
+	commitErr error
+	failErr   error
+	result    jobstore.Result
+	// failPermanent is the permanent flag of the last Fail call.
+	failPermanent bool
+	commits       atomic.Int32
 }
 
 func (f *fakeStore) Claim(_ context.Context, id, task string, _ time.Time) (int64, error) {
@@ -37,14 +58,18 @@ func (f *fakeStore) Claim(_ context.Context, id, task string, _ time.Time) (int6
 }
 
 func (f *fakeStore) Commit(_ context.Context, id string, epoch int64, r jobstore.Result) error {
+	f.commits.Add(1)
 	f.tr.add("commit:" + id)
 	f.result = r
-	return nil
+	return f.commitErr
 }
+
+func (f *fakeStore) Heartbeat(context.Context, string, int64, time.Time) error { return nil }
 
 func (f *fakeStore) Fail(_ context.Context, id string, epoch int64, code string, permanent bool) error {
 	f.tr.add("fail:" + id + ":" + code)
-	return nil
+	f.failPermanent = permanent
+	return f.failErr
 }
 
 type fakeObjects struct {
@@ -52,6 +77,7 @@ type fakeObjects struct {
 	meta        map[string]map[string]string // upload key -> metadata
 	bodies      map[string]string            // upload key -> file contents
 	downloadErr error
+	deleteErr   error
 }
 
 func (o fakeObjects) Download(_ context.Context, key, path string) error {
@@ -60,6 +86,11 @@ func (o fakeObjects) Download(_ context.Context, key, path string) error {
 		return o.downloadErr
 	}
 	return os.WriteFile(path, []byte(`{"type":"FeatureCollection","features":[]}`), 0o644)
+}
+
+func (o fakeObjects) Delete(_ context.Context, key string) error {
+	o.tr.add("rm:" + key)
+	return o.deleteErr
 }
 
 func (o fakeObjects) Upload(_ context.Context, key, path string, meta map[string]string) error {
@@ -204,6 +235,92 @@ func TestProcessConvertFailureLeavesMessage(t *testing.T) {
 	got := strings.Join(tr.events, ",")
 	if !strings.Contains(got, "fail:j1:CONVERT_FAILED") || strings.Contains(got, "delete:") || strings.Contains(got, "commit:") {
 		t.Fatalf("events %s: want a non-permanent Fail, no commit and no delete (SQS redelivers)", got)
+	}
+}
+
+// geojsonParseErr is what Convert returns for the P1 truncated file (GDAL 3.13 message).
+func geojsonParseErr() error {
+	return &gdal.ConvertError{Format: "gpkg", Stderr: []byte("ERROR 4: Failed to read GeoJSON data\n"), Err: errors.New("exit status 1")}
+}
+
+// A permanent failure ends the job as FAILED, and only then is the message dropped: no
+// redelivery, so the DLQ never sees it.
+func TestPermanentConvertFailureFailsJobAndDeletes(t *testing.T) {
+	tr := &trace{}
+	store := &fakeStore{tr: tr}
+	p := newProcessor(t, tr, store, geojsonParseErr())
+	p.ErrorClassify = "gdal"
+	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+	want := "claim:j1:task-1,download:datasets/dc.geojson,convert:gpkg:defaults:local-x_dc_j1:dc," +
+		"fail:j1:CONVERT_FAILED,delete:rh"
+	if got := strings.Join(tr.events, ","); got != want {
+		t.Fatalf("events\n got %s\nwant %s", got, want)
+	}
+	if !store.failPermanent {
+		t.Fatal("Fail was not marked permanent")
+	}
+}
+
+// With ERROR_CLASSIFY=off (the baseline), even a permanent GDAL error stays transient: the
+// job is not marked FAILED and the message stays on the queue to retry.
+func TestErrorClassifyOffTreatsPermanentAsTransient(t *testing.T) {
+	tr := &trace{}
+	store := &fakeStore{tr: tr}
+	p := newProcessor(t, tr, store, geojsonParseErr())
+	p.ErrorClassify = "off"
+	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+	got := strings.Join(tr.events, ",")
+	if store.failPermanent || strings.Contains(got, "delete:") {
+		t.Fatalf("events %s, failPermanent %v: ERROR_CLASSIFY=off must keep convert failures transient", got, store.failPermanent)
+	}
+}
+
+// If this attempt is no longer the current one, its failure is not recorded, so the message
+// must stay: the newer attempt owns the job and will finish it.
+func TestPermanentFailureStaleEpochKeepsMessage(t *testing.T) {
+	tr := &trace{}
+	store := &fakeStore{tr: tr, failErr: jobstore.ErrStaleEpoch}
+	p := newProcessor(t, tr, store, geojsonParseErr())
+	p.ErrorClassify = "gdal"
+	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+	if got := strings.Join(tr.events, ","); strings.Contains(got, "delete:") {
+		t.Fatalf("events %s: a stale attempt must not delete the message", got)
+	}
+}
+
+// If the failure cannot be recorded at all, the job is not FAILED, so the message stays too.
+func TestPermanentFailureStoreErrorKeepsMessage(t *testing.T) {
+	tr := &trace{}
+	store := &fakeStore{tr: tr, failErr: errors.New("dynamodb unavailable")}
+	p := newProcessor(t, tr, store, geojsonParseErr())
+	p.ErrorClassify = "gdal"
+	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+	if got := strings.Join(tr.events, ","); strings.Contains(got, "delete:") {
+		t.Fatalf("events %s: an unrecorded failure must not delete the message", got)
+	}
+}
+
+// A redelivery of a job that already FAILED is dropped without converting again.
+func TestAlreadyFailedDeletesWithoutConverting(t *testing.T) {
+	tr := &trace{}
+	newProcessor(t, tr, &fakeStore{tr: tr, claimErr: jobstore.ErrAlreadyFailed}, nil).Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+	if got := strings.Join(tr.events, ","); got != "claim:j1:task-1,delete:rh" {
+		t.Fatalf("events %s, want claim then delete", got)
+	}
+}
+
+// An ogr2ogr killed for memory has no GDAL message, so it is transient: the message stays and
+// SQS retries it (the DLQ catches it if it keeps failing).
+func TestOOMConvertFailureIsTransient(t *testing.T) {
+	tr := &trace{}
+	store := &fakeStore{tr: tr}
+	oom := &gdal.ConvertError{Format: "gpkg", Err: errors.New("signal: killed")}
+	p := newProcessor(t, tr, store, oom)
+	p.ErrorClassify = "gdal"
+	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+	got := strings.Join(tr.events, ",")
+	if store.failPermanent || strings.Contains(got, "delete:") {
+		t.Fatalf("events %s, failPermanent %v: an OOM kill must stay transient", got, store.failPermanent)
 	}
 }
 
@@ -369,6 +486,64 @@ func (o sizedObjects) Download(_ context.Context, _, path string) error {
 	return os.WriteFile(path, make([]byte, o.inBytes), 0o644)
 }
 func (o sizedObjects) Upload(context.Context, string, string, map[string]string) error { return nil }
+func (o sizedObjects) Delete(context.Context, string) error                            { return nil }
+
+// Fenced mode gives each attempt its own folder, so a stale attempt never shares a key
+// with the live one. Claim returns epoch 1 here.
+func TestFencedOutputKeyIsPerAttempt(t *testing.T) {
+	tr := &trace{}
+	store := &fakeStore{tr: tr}
+	p := newProcessor(t, tr, store, nil)
+	p.CommitMode = jobstore.CommitFenced
+	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+	want := "outputs/local-x/j1/attempt-1/local-x_dc_j1.gpkg"
+	if store.result.OutputKey != want || !strings.Contains(strings.Join(tr.events, ","), "upload:"+want+",commit:j1,delete:rh") {
+		t.Fatalf("output_key %q events %v, want %s uploaded, committed, then the message deleted", store.result.OutputKey, tr.events, want)
+	}
+	if strings.Contains(strings.Join(tr.events, ","), "rm:") {
+		t.Fatalf("events %v: a committed attempt must keep its object", tr.events)
+	}
+}
+
+// A fenced worker whose commit is rejected as stale removes its own object and leaves the
+// message: the newer attempt's object and message are the live ones.
+func TestStaleWorkerDeletesItsObject(t *testing.T) {
+	tr := &trace{}
+	store := &fakeStore{tr: tr, commitErr: jobstore.ErrStaleEpoch}
+	p := newProcessor(t, tr, store, nil)
+	p.CommitMode = jobstore.CommitFenced
+	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+	key := "outputs/local-x/j1/attempt-1/local-x_dc_j1.gpkg"
+	want := "claim:j1:task-1,download:datasets/dc.geojson,convert:gpkg:defaults:local-x_dc_j1:dc," +
+		"upload:" + key + ",commit:j1,rm:" + key
+	if got := strings.Join(tr.events, ","); got != want {
+		t.Fatalf("events\n got %s\nwant %s (no message delete, no Fail)", got, want)
+	}
+}
+
+// A failed delete of the stale object is logged only: the commit was already rejected.
+func TestStaleWorkerDeleteFailureIsHarmless(t *testing.T) {
+	tr := &trace{}
+	p := newProcessor(t, tr, &fakeStore{tr: tr, commitErr: jobstore.ErrStaleEpoch}, nil)
+	p.CommitMode = jobstore.CommitFenced
+	p.Objects = fakeObjects{tr: tr, deleteErr: errors.New("s3 down")}
+	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+	got := strings.Join(tr.events, ",")
+	if !strings.Contains(got, "rm:outputs/local-x/j1/attempt-1/") || strings.Contains(got, "delete:rh") || strings.Contains(got, "fail:") {
+		t.Fatalf("events %s: want the delete attempted, then no Fail and no message delete", got)
+	}
+}
+
+// Under blind the key is shared with the newer attempt, so a stale worker must never
+// delete it, whatever the store returns.
+func TestBlindNeverDeletesSharedOutput(t *testing.T) {
+	tr := &trace{}
+	p := newProcessor(t, tr, &fakeStore{tr: tr, commitErr: jobstore.ErrStaleEpoch}, nil)
+	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+	if got := strings.Join(tr.events, ","); strings.Contains(got, "rm:") {
+		t.Fatalf("events %s: blind mode must not delete the shared object", got)
+	}
+}
 
 // Peak disk is the job directory's peak size: input plus output, which is what disk_mb in
 // estimates.json must predict for WORKER_CONCURRENCY=mem-budget.
@@ -387,5 +562,114 @@ func TestPeakDiskCoversInputAndOutput(t *testing.T) {
 	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
 	if store.result.PeakDiskMB < 5 {
 		t.Fatalf("PeakDiskMB = %v, want >= 5 (3 MiB input + 2 MiB output)", store.result.PeakDiskMB)
+	}
+}
+
+// holdSQS accepts no renewal until release is closed, then rejects the receipt
+// handle. Convert closes release, so the rejection lands while convert is running.
+type holdSQS struct {
+	tr      *trace
+	release <-chan struct{}
+}
+
+func (q *holdSQS) ReceiveMessage(context.Context, *sqs.ReceiveMessageInput, ...func(*sqs.Options)) (*sqs.ReceiveMessageOutput, error) {
+	return &sqs.ReceiveMessageOutput{}, nil
+}
+func (q *holdSQS) DeleteMessage(_ context.Context, in *sqs.DeleteMessageInput, _ ...func(*sqs.Options)) (*sqs.DeleteMessageOutput, error) {
+	q.tr.add("delete:" + *in.ReceiptHandle)
+	return &sqs.DeleteMessageOutput{}, nil
+}
+func (q *holdSQS) ChangeMessageVisibility(ctx context.Context, _ *sqs.ChangeMessageVisibilityInput, _ ...func(*sqs.Options)) (*sqs.ChangeMessageVisibilityOutput, error) {
+	select {
+	case <-q.release:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return nil, &smithy.GenericAPIError{Code: "ReceiptHandleIsInvalid", Message: "receipt handle is not valid"}
+}
+
+// A renewal rejected while convert is in flight must not be followed by an upload
+// or a commit, including when convert itself returns success.
+func TestHandleLostRenewalDoesNotCommit(t *testing.T) {
+	tr := &trace{}
+	store := &fakeStore{tr: tr}
+	p := newProcessor(t, tr, store, nil)
+	p.LeaseMode = "heartbeat"
+	p.LeaseS = 60
+	p.LeaseEvery = 10 * time.Millisecond
+	release := make(chan struct{})
+	p.SQS = &holdSQS{tr: tr, release: release}
+	p.Convert = func(ctx context.Context, in, outDir, format, profile string, tg gdal.Target) (gdal.Stats, error) {
+		close(release)
+		<-ctx.Done()
+		if err := os.MkdirAll(outDir, 0o755); err != nil {
+			return gdal.Stats{}, err
+		}
+		if err := os.WriteFile(gdal.OutputPath(outDir, format, tg), []byte("gpk"), 0o644); err != nil {
+			return gdal.Stats{}, err
+		}
+		return gdal.Stats{WallMS: 10, CPUS: 0.01, PeakRSSMB: 30, FeatureCount: 1000}, nil
+	}
+
+	done := make(chan struct{})
+	go func() {
+		p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Handle did not return after the renewal was rejected")
+	}
+	if store.commits.Load() != 0 {
+		t.Fatalf("commits = %d, want 0", store.commits.Load())
+	}
+	events := tr.join()
+	for _, bad := range []string{"upload:", "commit:", "delete:", "fail:"} {
+		if strings.Contains(events, bad) {
+			t.Fatalf("events %s, want no upload, commit, delete, or fail", events)
+		}
+	}
+}
+
+// pause_s suppresses heartbeats. When the pause is longer than the lease, the
+// deadline passes with every renewal call still able to succeed, and this attempt
+// must not convert or commit.
+func TestHandlePauseLongerThanLeaseDoesNotCommit(t *testing.T) {
+	t.Setenv("CHAOS_ENABLED", "1")
+	tr := &trace{}
+	store := &fakeStore{tr: tr}
+	p := newProcessor(t, tr, store, nil)
+	p.LeaseMode = "heartbeat"
+	p.LeaseS = 1
+	p.LeaseEvery = 100 * time.Millisecond
+	var converts atomic.Int32
+	p.Convert = func(ctx context.Context, in, outDir, format, profile string, tg gdal.Target) (gdal.Stats, error) {
+		converts.Add(1)
+		return fakeConvert(tr, nil)(ctx, in, outDir, format, profile, tg)
+	}
+	pauseBody := strings.TrimSuffix(body, "}") + `,"chaos":{"pause_s":2}}`
+
+	done := make(chan struct{})
+	go func() {
+		p.Handle(context.Background(), Message{Body: pauseBody, ReceiptHandle: "rh"})
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Handle did not return after the pause outlasted the lease")
+	}
+	if converts.Load() != 0 {
+		t.Fatalf("convert calls = %d, want 0", converts.Load())
+	}
+	if store.commits.Load() != 0 {
+		t.Fatalf("commits = %d, want 0", store.commits.Load())
+	}
+	events := tr.join()
+	for _, bad := range []string{"upload:", "commit:", "delete:", "fail:"} {
+		if strings.Contains(events, bad) {
+			t.Fatalf("events %s, want no upload, commit, delete, or fail", events)
+		}
 	}
 }

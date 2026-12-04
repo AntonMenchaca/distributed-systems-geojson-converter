@@ -118,9 +118,9 @@ def knobs_table() -> tuple[list[str], list[list[str]]]:
     return header, rows
 
 
-def test_knobs_md_has_18_rows_with_baselines():
+def test_knobs_md_has_19_rows_with_baselines():
     header, rows = knobs_table()
-    assert len(rows) == 18
+    assert len(rows) == 19
     baseline_col = header.index("Baseline")
     for row in rows:
         assert row[baseline_col] not in ("", "—", "-"), row[0]

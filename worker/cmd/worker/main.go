@@ -37,16 +37,20 @@ type config struct {
 	WorkDir      string
 	S3PathStyle  bool
 	Concurrency  int    // WORKER_CONCURRENCY=fixed-<n>
-	LeaseMode    string // LEASE_MODE
-	CommitMode   string // COMMIT_MODE
-	Profile      string // GDAL_PROFILE
+	LeaseMode     string // LEASE_MODE
+	CommitMode    string // COMMIT_MODE
+	ErrorClassify string // ERROR_CLASSIFY
+	Profile       string // GDAL_PROFILE
 	ShutdownMode string // SHUTDOWN_MODE
 	// MeasureProfile is PROFILE=1: the loop runs one job at a time and ConvertProfile
 	// samples that child's RSS. It is not GDAL_PROFILE, and it is not a knobs.md knob.
 	MeasureProfile bool
 	// VisibilityTimeoutS is set on each ReceiveMessage: 0 keeps the queue's 30 s default
-	// (fixed-30s); fixed-12h asks for SQS's 12 h maximum, allowed only at receive time.
+	// (fixed-30s); fixed-12h asks for SQS's 12 h maximum, allowed only at receive time;
+	// heartbeat asks for LEASE_S (60) and renews every HEARTBEAT_EVERY_S (20).
 	VisibilityTimeoutS int32
+	LeaseS             int32         // LEASE_S (heartbeat only)
+	LeaseEvery         time.Duration // HEARTBEAT_EVERY_S (heartbeat only)
 }
 
 func loadConfig(getenv func(string) string) (config, error) {
@@ -64,9 +68,10 @@ func loadConfig(getenv func(string) string) (config, error) {
 		Bucket:       getenv("BUCKET"),
 		WorkDir:      or("WORK_DIR", os.TempDir()),
 		S3PathStyle:  getenv("S3_FORCE_PATH_STYLE") == "true",
-		LeaseMode:    or("LEASE_MODE", "fixed-30s"),
-		CommitMode:   or("COMMIT_MODE", "blind"),
-		Profile:      or("GDAL_PROFILE", "defaults"),
+		LeaseMode:     or("LEASE_MODE", "fixed-30s"),
+		CommitMode:    or("COMMIT_MODE", "blind"),
+		ErrorClassify: or("ERROR_CLASSIFY", "off"),
+		Profile:       or("GDAL_PROFILE", "defaults"),
 		ShutdownMode: or("SHUTDOWN_MODE", "ignore"),
 	}
 	for k, v := range map[string]string{"JOBS_TABLE": cfg.JobsTable, "BUCKET": cfg.Bucket} {
@@ -120,7 +125,9 @@ func loadConfig(getenv func(string) string) (config, error) {
 	case "fixed-12h":
 		cfg.VisibilityTimeoutS = 12 * 60 * 60
 	case "heartbeat":
-		return config{}, fmt.Errorf("LEASE_MODE=heartbeat: not implemented yet")
+		cfg.VisibilityTimeoutS = loop.HeartbeatLeaseS
+		cfg.LeaseS = loop.HeartbeatLeaseS
+		cfg.LeaseEvery = loop.HeartbeatEveryS * time.Second
 	default:
 		return config{}, fmt.Errorf("LEASE_MODE=%q: want fixed-30s, fixed-12h or heartbeat", cfg.LeaseMode)
 	}
@@ -128,6 +135,11 @@ func loadConfig(getenv func(string) string) (config, error) {
 	case jobstore.CommitBlind, jobstore.CommitFenced:
 	default:
 		return config{}, fmt.Errorf("COMMIT_MODE=%q: want blind or fenced", cfg.CommitMode)
+	}
+	switch cfg.ErrorClassify {
+	case "off", "gdal":
+	default:
+		return config{}, fmt.Errorf("ERROR_CLASSIFY=%q: want off or gdal", cfg.ErrorClassify)
 	}
 	switch cfg.ShutdownMode {
 	case "ignore":
@@ -214,6 +226,11 @@ func main() {
 		TaskID:         taskID,
 		Profile:        cfg.Profile,
 		MeasureProfile: cfg.MeasureProfile,
+		CommitMode:     jobstore.CommitMode(cfg.CommitMode),
+		ErrorClassify:  cfg.ErrorClassify,
+		LeaseMode:      cfg.LeaseMode,
+		LeaseS:         cfg.LeaseS,
+		LeaseEvery:     cfg.LeaseEvery,
 		Logger:         logger,
 		Now:            time.Now,
 	}
@@ -222,7 +239,8 @@ func main() {
 		log.Fatal(err)
 	}
 	logger.Info("starting worker", "concurrency", cfg.Concurrency, "lease_mode", cfg.LeaseMode,
-		"commit_mode", cfg.CommitMode, "gdal_profile", cfg.Profile, "profile", cfg.MeasureProfile,
+		"commit_mode", cfg.CommitMode, "error_classify", cfg.ErrorClassify,
+		"gdal_profile", cfg.Profile, "profile", cfg.MeasureProfile,
 		"shutdown_mode", cfg.ShutdownMode,
 		"queue_layout", cfg.QueueLayout, "sched_policy", cfg.SchedPolicy, "worker_pool", cfg.Pool,
 		"chaos_enabled", chaos.Enabled(os.Getenv), "task_id", taskID)

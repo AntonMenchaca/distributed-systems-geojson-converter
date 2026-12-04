@@ -38,6 +38,7 @@ services:
     volumes:
       - ./local/init.sh:/etc/localstack/init/ready.d/init.sh:ro
       - ./local:/opt/gc/local:ro
+      - ./tools/gen_geojson.py:/opt/gc/tools/gen_geojson.py:ro
       - ./datasets/local:/opt/gc/datasets:ro
       - gc-data:/var/lib/gc-data
     ports:
@@ -63,6 +64,9 @@ services:
       GIN_MODE: release
       QUEUE_LAYOUT: ${QUEUE_LAYOUT:-single}
       COMMIT_MODE: ${COMMIT_MODE:-blind}
+      UPLOAD_MODE: ${UPLOAD_MODE:-proxy-buffer}
+      # Presigned URLs must point at an S3 address the laptop can reach.
+      S3_PRESIGN_ENDPOINT: http://localhost:4566
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -81,6 +85,7 @@ services:
       SCHED_POLICY: ${SCHED_POLICY:-fcfs}
       LEASE_MODE: ${LEASE_MODE:-fixed-30s}
       COMMIT_MODE: ${COMMIT_MODE:-blind}
+      ERROR_CLASSIFY: ${ERROR_CLASSIFY:-off}
       GDAL_PROFILE: ${GDAL_PROFILE:-defaults}
       # 1: one job at a time, the worker samples that child's RSS, and uploads
       # profiles/<run_id>/<job_id>.csv. Not GDAL_PROFILE. collect.py joins those objects.

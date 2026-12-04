@@ -37,6 +37,11 @@ if [ ! -f "$CACHE/dc.geojson" ]; then
   rm -f "$CACHE/dc.zip"
 fi
 python3 /opt/gc/local/gen_synthetic.py "$CACHE"
+# Small poison files for local T-fail runs (P4 is 260 MB and stays AWS-only). Seeded, so the
+# sha256 check below holds them to the same bytes as datasets/datasets.csv.
+for p in 1 2 6; do
+  [ -f "$CACHE/p$p.geojson" ] || python3 /opt/gc/tools/gen_geojson.py --poison "P$p" --seed 11 --out "$CACHE/p$p.geojson" >/dev/null
+done
 
 # Stage every catalog entry, refusing any file whose sha256 differs from datasets.csv.
 tail -n +2 "$CATALOG" | while IFS=, read -r id key _bytes _f _g _v _a sha _src; do

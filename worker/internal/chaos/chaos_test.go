@@ -164,6 +164,28 @@ func TestPauseStopsHeartbeats(t *testing.T) {
 	}
 }
 
+// pause_s rides on the queue message, which SQS redelivers unchanged. Only the first
+// claim (epoch 1) freezes; a redelivery (epoch 2) must return from Hold at once so
+// the job can convert and finish.
+func TestPauseOnlyOnFirstClaim(t *testing.T) {
+	t.Setenv("CHAOS_ENABLED", "1")
+	g, err := New(os.Getenv, json.RawMessage(`{"pause_s":90}`), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.sleep = func(context.Context, time.Duration) error {
+		t.Fatal("epoch 2 slept for pause_s; only epoch 1 may freeze")
+		return nil
+	}
+	if err := g.Hold(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	beats := 0
+	if err := g.Beat(context.Background(), func(context.Context) error { beats++; return nil }); err != nil || beats != 1 {
+		t.Fatalf("epoch 2 heartbeat: beats=%d err=%v", beats, err)
+	}
+}
+
 // slow stretches the gaps between convert ticks and does not suppress heartbeats.
 // true is the flag form of factor 2.
 func TestSlowStretchesConvertWithoutStoppingHeartbeats(t *testing.T) {
