@@ -14,8 +14,9 @@
 //	slow      factor the conversion is stretched by (2, or true, means twice as long).
 //	          Heartbeats keep being sent, which is what makes slow different from pause.
 //
-// The heartbeat lease is a later step. That loop must call Beat, and a nil return during
-// a pause means the beat was not sent. This package does not renew a lease.
+// The heartbeat lease (loop.Lease, LEASE_MODE=heartbeat) calls Beat for each renewal, and
+// a nil return during a pause means the beat was not sent. This package does not renew a
+// lease.
 package chaos
 
 import (
