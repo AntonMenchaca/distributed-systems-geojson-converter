@@ -28,3 +28,8 @@ output "profile" {
   description = "PROFILE env value passed to the worker; 0 unless the profiling service is on"
   value       = lookup(var.environment, "PROFILE", "0")
 }
+
+output "concurrency_env" {
+  description = "WORKER_CONCURRENCY and the task size it budgets against (TASK_MEMORY_MB, TASK_DISK_MB)"
+  value       = { for k in ["WORKER_CONCURRENCY", "TASK_MEMORY_MB", "TASK_DISK_MB"] : k => lookup(var.environment, k, "") }
+}

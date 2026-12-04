@@ -140,15 +140,12 @@ variable "error_classify" {
 }
 
 variable "worker_concurrency" {
-  type    = string
-  default = "fixed-4"
+  description = "fixed-<n> jobs per task, one, or mem-budget (start a job only if its predicted memory and disk fit in the task's worker_memory and worker_ephemeral_gb)"
+  type        = string
+  default     = "fixed-4"
   validation {
-    condition     = can(regex("^(fixed-[1-9][0-9]*|mem-budget)$", var.worker_concurrency))
-    error_message = "worker_concurrency: fixed-<n> (n >= 1) or mem-budget."
-  }
-  validation {
-    condition     = var.worker_concurrency != "mem-budget"
-    error_message = "worker_concurrency: mem-budget is not implemented yet."
+    condition     = can(regex("^(fixed-[1-9][0-9]*|one|mem-budget)$", var.worker_concurrency))
+    error_message = "worker_concurrency: fixed-<n> (n >= 1), one or mem-budget."
   }
 }
 

@@ -32,6 +32,34 @@ run "learner_lab_session_plans" {
   }
 }
 
+# TASK_SHAPE reaches the worker as TASK_MEMORY_MB / TASK_DISK_MB, so mem-budget
+# fills the task Fargate actually gives it.
+run "mem_budget_gets_task_size" {
+  command = plan
+
+  variables {
+    worker_concurrency  = "mem-budget"
+    worker_count        = 2
+    worker_cpu          = 2048
+    worker_memory       = 8192
+    worker_ephemeral_gb = 40
+  }
+
+  override_data {
+    target = data.aws_caller_identity.current
+    values = { account_id = "123456789012", arn = "arn:aws:sts::123456789012:assumed-role/voclabs/user1234567=Student" }
+  }
+
+  assert {
+    condition     = module.worker["worker"].concurrency_env == { WORKER_CONCURRENCY = "mem-budget", TASK_MEMORY_MB = "8192", TASK_DISK_MB = "40960" }
+    error_message = "worker env is ${jsonencode(module.worker["worker"].concurrency_env)}; want mem-budget on 8192 MiB / 40960 MiB"
+  }
+  assert {
+    condition     = output.knobs["TASK_SHAPE"] == "2x2-8-40gb" && output.knobs["WORKER_CONCURRENCY"] == "mem-budget"
+    error_message = "recorded knobs: ${jsonencode(output.knobs)}"
+  }
+}
+
 run "profiling_service_is_one_large_task" {
   command = plan
 
