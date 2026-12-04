@@ -21,6 +21,7 @@ The baseline run (`p1-base`) sets every knob to its **Baseline** value; each lat
 | `LEASE_MODE` | env | `lease_mode` | worker | `fixed-30s`, `fixed-12h`, `heartbeat` (60 s lease, renewed every 20 s) | `fixed-30s` | `fixed-12h`; `heartbeat` |
 | `COMMIT_MODE` | env | `commit_mode` | worker (via `jobstore`) | `blind`, `fenced` | `blind` | `fenced` |
 | `DLQ_MAX_RECEIVES` | terraform | `dlq_max_receives` | terraform | `0` (no DLQ), any integer ≥ 1 | `0` (no DLQ: poison retries forever) | `3`, then `5` once permanent errors are handled |
+| `ERROR_CLASSIFY` | env | `error_classify` | worker | `off`, `gdal` | `off` (every convert failure retries) | `gdal` (permanent GDAL errors mark `FAILED` and delete the message) |
 | `WORKER_CONCURRENCY` | env | `worker_concurrency` | worker | `fixed-<n>` (n ≥ 1), `mem-budget` | `fixed-4` | `mem-budget` |
 | `SHUTDOWN_MODE` | env | `shutdown_mode` | worker | `ignore`, `drain` | `ignore` | `drain` (stop pulling, release leases, scale-in protection) |
 | `GDAL_PROFILE` | env | `gdal_profile` | worker | `defaults`, `gt1`, `tuned` | `defaults` | `tuned` (fitted per format from profiling runs) |

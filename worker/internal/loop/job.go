@@ -65,6 +65,9 @@ type Processor struct {
 	// attempt-{epoch}/ prefix and deletes it if the commit is rejected as stale; blind
 	// keeps one shared key per job.
 	CommitMode jobstore.CommitMode
+	// ErrorClassify is ERROR_CLASSIFY. gdal classifies permanent ogr2ogr failures as
+	// FAILED and deletes the message; off (baseline) treats every convert failure as transient.
+	ErrorClassify string
 	// LeaseMode is LEASE_MODE. heartbeat starts a Lease for each job; fixed modes do not.
 	LeaseMode  string
 	LeaseS     int32         // LEASE_S when LeaseMode=heartbeat
@@ -92,7 +95,9 @@ func (p *Processor) Handle(ctx context.Context, m Message) {
 	logger := p.log().With("job_id", qm.JobID, "run_id", qm.RunID, "format", qm.OutputFormat)
 
 	epoch, err := p.Store.Claim(ctx, qm.JobID, p.TaskID, p.Now())
-	if errors.Is(err, jobstore.ErrAlreadyDone) {
+	// SUCCEEDED and FAILED are both terminal: no attempt can change either, so the message
+	// has nothing left to do.
+	if errors.Is(err, jobstore.ErrAlreadyDone) || errors.Is(err, jobstore.ErrAlreadyFailed) {
 		p.deleteMessage(ctx, m, logger)
 		return
 	}
@@ -123,7 +128,9 @@ func (p *Processor) Handle(ctx context.Context, m Message) {
 
 	guard, err := chaos.New(os.Getenv, qm.Chaos, epoch)
 	if err != nil {
-		p.fail(ctx, qm.JobID, epoch, "CHAOS_INVALID", err, true, logger, obs)
+		if p.fail(ctx, qm.JobID, epoch, "CHAOS_INVALID", err, true, logger, obs) {
+			p.deleteMessage(ctx, m, logger)
+		}
 		return
 	}
 	if guard.Enabled() && len(qm.Chaos) > 0 && string(qm.Chaos) != "null" {
@@ -217,8 +224,14 @@ func (p *Processor) Handle(ctx context.Context, m Message) {
 	if err != nil {
 		finishDisk()
 		// A lost lease cancels convert. Do not Fail: another delivery owns the job.
-		if !p.lost(jobCtx, lease, leaseErr, logger) {
-			p.fail(ctx, qm.JobID, epoch, "CONVERT_FAILED", err, false, logger, obs)
+		if p.lost(jobCtx, lease, leaseErr, logger) {
+			return
+		}
+		// With ERROR_CLASSIFY=gdal, a permanent failure ends the job as FAILED and drops
+		// the message; otherwise (and for transient errors) both stay for SQS to redeliver.
+		permanent := p.ErrorClassify == "gdal" && gdal.Permanent(err)
+		if p.fail(ctx, qm.JobID, epoch, "CONVERT_FAILED", err, permanent, logger, obs) {
+			p.deleteMessage(ctx, m, logger)
 		}
 		return
 	}
@@ -454,23 +467,27 @@ func (p *Processor) lost(jobCtx context.Context, lease *Lease, leaseErr <-chan e
 	return true
 }
 
-// fail records a failed attempt. permanent ends the job as FAILED (retrying will not
-// help). The message stays on the queue for redelivery either way; a DLQ is a later step.
-// obs, when PROFILE=1 is on, marks this attempt's profile row with code.
-func (p *Processor) fail(ctx context.Context, jobID string, epoch int64, code string, cause error, permanent bool, logger *slog.Logger, obs *profileObs) {
+// fail records a failed attempt. permanent ends the job as FAILED (retrying will not help).
+// It returns true only when the job is now FAILED, which is when the caller may delete the
+// message. A transient failure, a stale epoch or a store error returns false, and the message
+// stays on the queue for redelivery. obs, when PROFILE=1 is on, marks this attempt's profile
+// row with code.
+func (p *Processor) fail(ctx context.Context, jobID string, epoch int64, code string, cause error, permanent bool, logger *slog.Logger, obs *profileObs) bool {
 	if obs != nil {
 		obs.write = true
 		obs.errCode = code
 	}
-	logger.Error("job attempt failed", "code", code, "error", cause.Error())
+	logger.Error("job attempt failed", "code", code, "permanent", permanent, "error", cause.Error())
 	err := p.Store.Fail(ctx, jobID, epoch, code, permanent)
 	if errors.Is(err, jobstore.ErrStaleEpoch) {
 		logger.Warn("failure not recorded: epoch has moved on or the job already succeeded")
-		return
+		return false
 	}
 	if err != nil {
 		logger.Error("record failure failed", "error", err.Error())
+		return false
 	}
+	return permanent
 }
 
 // outputKey is where this attempt's single output object goes. Blind keeps the one shared

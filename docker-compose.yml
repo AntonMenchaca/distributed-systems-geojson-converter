@@ -84,6 +84,7 @@ services:
       SCHED_POLICY: ${SCHED_POLICY:-fcfs}
       LEASE_MODE: ${LEASE_MODE:-fixed-30s}
       COMMIT_MODE: ${COMMIT_MODE:-blind}
+      ERROR_CLASSIFY: ${ERROR_CLASSIFY:-off}
       GDAL_PROFILE: ${GDAL_PROFILE:-defaults}
       # 1: one job at a time, the worker samples that child's RSS, and uploads
       # profiles/<run_id>/<job_id>.csv. Not GDAL_PROFILE. collect.py joins those objects.

@@ -23,7 +23,7 @@ run "learner_lab_session_plans" {
     values = { account_id = "123456789012", arn = "arn:aws:sts::123456789012:assumed-role/voclabs/user1234567=Student" }
   }
   assert {
-    condition     = output.knobs["TASK_SHAPE"] == "4x1-4-20gb" && output.knobs["LEASE_MODE"] == "fixed-30s"
+    condition     = output.knobs["TASK_SHAPE"] == "4x1-4-20gb" && output.knobs["LEASE_MODE"] == "fixed-30s" && output.knobs["ERROR_CLASSIFY"] == "off"
     error_message = "baseline knobs changed: ${jsonencode(output.knobs)}"
   }
   assert {
