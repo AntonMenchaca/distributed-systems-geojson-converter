@@ -20,11 +20,14 @@ type SQSAPI interface {
 
 // Message is one received SQS message. QueueURL is the queue it came from, so the worker
 // deletes it there when a worker reads more than one queue (SCHED_POLICY).
+// ReceivedAt is when this process took the message. A heartbeat lease expires LeaseS
+// after that, unless a renewal pushes the deadline forward.
 type Message struct {
 	ID            string
 	Body          string
 	ReceiptHandle string
 	QueueURL      string
+	ReceivedAt    time.Time
 }
 
 type Config struct {
@@ -117,7 +120,7 @@ func (l *Loop) receiveOnce(ctx context.Context) error {
 	for _, m := range out.Messages {
 		l.slots <- struct{}{} // never blocks: only this goroutine acquires, and we asked for <= free
 		l.wg.Add(1)
-		msg := Message{ID: aws.ToString(m.MessageId), Body: aws.ToString(m.Body), ReceiptHandle: aws.ToString(m.ReceiptHandle), QueueURL: queue}
+		msg := Message{ID: aws.ToString(m.MessageId), Body: aws.ToString(m.Body), ReceiptHandle: aws.ToString(m.ReceiptHandle), QueueURL: queue, ReceivedAt: time.Now()}
 		go func() {
 			defer func() { <-l.slots; l.wg.Done() }()
 			l.cfg.Handle(ctx, msg)
