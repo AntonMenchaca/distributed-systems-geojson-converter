@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,11 +20,25 @@ import (
 	"github.com/AntonMenchaca/distributed-systems-geojson-converter/worker/internal/gdal"
 	"github.com/AntonMenchaca/distributed-systems-geojson-converter/worker/internal/measure"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
+	"github.com/aws/smithy-go"
 )
 
-type trace struct{ events []string }
+type trace struct {
+	mu     sync.Mutex
+	events []string
+}
 
-func (tr *trace) add(e string) { tr.events = append(tr.events, e) }
+func (tr *trace) add(e string) {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	tr.events = append(tr.events, e)
+}
+
+func (tr *trace) join() string {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	return strings.Join(tr.events, ",")
+}
 
 type fakeStore struct {
 	jobstore.Store
@@ -33,6 +49,7 @@ type fakeStore struct {
 	result    jobstore.Result
 	// failPermanent is the permanent flag of the last Fail call.
 	failPermanent bool
+	commits       atomic.Int32
 }
 
 func (f *fakeStore) Claim(_ context.Context, id, task string, _ time.Time) (int64, error) {
@@ -41,10 +58,13 @@ func (f *fakeStore) Claim(_ context.Context, id, task string, _ time.Time) (int6
 }
 
 func (f *fakeStore) Commit(_ context.Context, id string, epoch int64, r jobstore.Result) error {
+	f.commits.Add(1)
 	f.tr.add("commit:" + id)
 	f.result = r
 	return f.commitErr
 }
+
+func (f *fakeStore) Heartbeat(context.Context, string, int64, time.Time) error { return nil }
 
 func (f *fakeStore) Fail(_ context.Context, id string, epoch int64, code string, permanent bool) error {
 	f.tr.add("fail:" + id + ":" + code)
@@ -520,5 +540,114 @@ func TestPeakDiskCoversInputAndOutput(t *testing.T) {
 	p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
 	if store.result.PeakDiskMB < 5 {
 		t.Fatalf("PeakDiskMB = %v, want >= 5 (3 MiB input + 2 MiB output)", store.result.PeakDiskMB)
+	}
+}
+
+// holdSQS accepts no renewal until release is closed, then rejects the receipt
+// handle. Convert closes release, so the rejection lands while convert is running.
+type holdSQS struct {
+	tr      *trace
+	release <-chan struct{}
+}
+
+func (q *holdSQS) ReceiveMessage(context.Context, *sqs.ReceiveMessageInput, ...func(*sqs.Options)) (*sqs.ReceiveMessageOutput, error) {
+	return &sqs.ReceiveMessageOutput{}, nil
+}
+func (q *holdSQS) DeleteMessage(_ context.Context, in *sqs.DeleteMessageInput, _ ...func(*sqs.Options)) (*sqs.DeleteMessageOutput, error) {
+	q.tr.add("delete:" + *in.ReceiptHandle)
+	return &sqs.DeleteMessageOutput{}, nil
+}
+func (q *holdSQS) ChangeMessageVisibility(ctx context.Context, _ *sqs.ChangeMessageVisibilityInput, _ ...func(*sqs.Options)) (*sqs.ChangeMessageVisibilityOutput, error) {
+	select {
+	case <-q.release:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return nil, &smithy.GenericAPIError{Code: "ReceiptHandleIsInvalid", Message: "receipt handle is not valid"}
+}
+
+// A renewal rejected while convert is in flight must not be followed by an upload
+// or a commit, including when convert itself returns success.
+func TestHandleLostRenewalDoesNotCommit(t *testing.T) {
+	tr := &trace{}
+	store := &fakeStore{tr: tr}
+	p := newProcessor(t, tr, store, nil)
+	p.LeaseMode = "heartbeat"
+	p.LeaseS = 60
+	p.LeaseEvery = 10 * time.Millisecond
+	release := make(chan struct{})
+	p.SQS = &holdSQS{tr: tr, release: release}
+	p.Convert = func(ctx context.Context, in, outDir, format, profile string, tg gdal.Target) (gdal.Stats, error) {
+		close(release)
+		<-ctx.Done()
+		if err := os.MkdirAll(outDir, 0o755); err != nil {
+			return gdal.Stats{}, err
+		}
+		if err := os.WriteFile(gdal.OutputPath(outDir, format, tg), []byte("gpk"), 0o644); err != nil {
+			return gdal.Stats{}, err
+		}
+		return gdal.Stats{WallMS: 10, CPUS: 0.01, PeakRSSMB: 30, FeatureCount: 1000}, nil
+	}
+
+	done := make(chan struct{})
+	go func() {
+		p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Handle did not return after the renewal was rejected")
+	}
+	if store.commits.Load() != 0 {
+		t.Fatalf("commits = %d, want 0", store.commits.Load())
+	}
+	events := tr.join()
+	for _, bad := range []string{"upload:", "commit:", "delete:", "fail:"} {
+		if strings.Contains(events, bad) {
+			t.Fatalf("events %s, want no upload, commit, delete, or fail", events)
+		}
+	}
+}
+
+// pause_s suppresses heartbeats. When the pause is longer than the lease, the
+// deadline passes with every renewal call still able to succeed, and this attempt
+// must not convert or commit.
+func TestHandlePauseLongerThanLeaseDoesNotCommit(t *testing.T) {
+	t.Setenv("CHAOS_ENABLED", "1")
+	tr := &trace{}
+	store := &fakeStore{tr: tr}
+	p := newProcessor(t, tr, store, nil)
+	p.LeaseMode = "heartbeat"
+	p.LeaseS = 1
+	p.LeaseEvery = 100 * time.Millisecond
+	var converts atomic.Int32
+	p.Convert = func(ctx context.Context, in, outDir, format, profile string, tg gdal.Target) (gdal.Stats, error) {
+		converts.Add(1)
+		return fakeConvert(tr, nil)(ctx, in, outDir, format, profile, tg)
+	}
+	pauseBody := strings.TrimSuffix(body, "}") + `,"chaos":{"pause_s":2}}`
+
+	done := make(chan struct{})
+	go func() {
+		p.Handle(context.Background(), Message{Body: pauseBody, ReceiptHandle: "rh"})
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Handle did not return after the pause outlasted the lease")
+	}
+	if converts.Load() != 0 {
+		t.Fatalf("convert calls = %d, want 0", converts.Load())
+	}
+	if store.commits.Load() != 0 {
+		t.Fatalf("commits = %d, want 0", store.commits.Load())
+	}
+	events := tr.join()
+	for _, bad := range []string{"upload:", "commit:", "delete:", "fail:"} {
+		if strings.Contains(events, bad) {
+			t.Fatalf("events %s, want no upload, commit, delete, or fail", events)
+		}
 	}
 }

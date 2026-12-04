@@ -135,30 +135,40 @@ func (p *Processor) Handle(ctx context.Context, m Message) {
 	}
 
 	leaseErr := make(chan error, 1)
+	var lease *Lease
 	if p.LeaseMode == "heartbeat" {
 		queue := m.QueueURL
 		if queue == "" {
 			queue = p.QueueURL
 		}
-		lease := &Lease{
+		lease = &Lease{
 			SQS:           p.SQS,
 			QueueURL:      queue,
 			ReceiptHandle: m.ReceiptHandle,
 			LeaseS:        p.LeaseS,
 			Every:         p.LeaseEvery,
 			Beat:          guard.Beat,
+			Now:           p.Now,
 			Heartbeat: func(c context.Context) error {
 				return p.Store.Heartbeat(c, qm.JobID, epoch, p.Now())
 			},
 			Kill: jobCancel,
 		}
+		// Visibility started when the message was received, which is before Claim.
+		start := m.ReceivedAt
+		if start.IsZero() {
+			start = p.Now()
+		}
+		lease.Arm(start)
 		go func() { leaseErr <- lease.Run(jobCtx) }()
 	}
 
 	jobDir := filepath.Join(p.WorkDir, fmt.Sprintf("%s-%d", qm.JobID, epoch))
 	defer os.RemoveAll(jobDir)
 	if err := os.MkdirAll(jobDir, 0o755); err != nil {
-		p.fail(ctx, qm.JobID, epoch, "WORKDIR_FAILED", err, false, logger, obs)
+		if !p.lost(jobCtx, lease, leaseErr, logger) {
+			p.fail(ctx, qm.JobID, epoch, "WORKDIR_FAILED", err, false, logger, obs)
+		}
 		return
 	}
 
@@ -176,17 +186,24 @@ func (p *Processor) Handle(ctx context.Context, m Message) {
 	t := time.Now()
 	in := filepath.Join(jobDir, "in.geojson")
 	if err := p.Objects.Download(jobCtx, qm.InputKey, in); err != nil {
-		p.fail(ctx, qm.JobID, epoch, "DOWNLOAD_FAILED", err, false, logger, obs)
+		if !p.lost(jobCtx, lease, leaseErr, logger) {
+			p.fail(ctx, qm.JobID, epoch, "DOWNLOAD_FAILED", err, false, logger, obs)
+		}
 		return
 	}
 	downloadMS := time.Since(t).Milliseconds()
 
-	// pause_s freezes the claimed job, and heartbeats with it, before ogr2ogr starts.
-	// crash_at then kills at a fraction of convert progress on epoch 1 only; a later
-	// claim converts through. slow stretches the gaps between those ticks without
-	// stopping heartbeats.
+	// pause_s freezes the first claim (epoch 1), and heartbeats with it, before ogr2ogr
+	// starts; a redelivery returns at once. crash_at then kills at a fraction of convert
+	// progress on epoch 1 only; a later claim converts through. slow stretches the gaps
+	// between those ticks without stopping heartbeats.
 	if err := guard.Hold(jobCtx); err != nil {
-		logger.Error("chaos pause interrupted", "error", err.Error())
+		if !p.lost(jobCtx, lease, leaseErr, logger) {
+			logger.Error("chaos pause interrupted", "error", err.Error())
+		}
+		return
+	}
+	if p.lost(jobCtx, lease, leaseErr, logger) {
 		return
 	}
 	convertCtx := jobCtx
@@ -203,14 +220,8 @@ func (p *Processor) Handle(ctx context.Context, m Message) {
 	}
 	if err != nil {
 		finishDisk()
-		// A lost lease cancels convert; do not Fail/Commit — another delivery owns the job.
-		if jobCtx.Err() != nil {
-			select {
-			case e := <-leaseErr:
-				logger.Error("lease lost; leaving message for redelivery", "error", e.Error())
-			default:
-				logger.Error("job cancelled; leaving message for redelivery", "error", err.Error())
-			}
+		// A lost lease cancels convert. Do not Fail: another delivery owns the job.
+		if p.lost(jobCtx, lease, leaseErr, logger) {
 			return
 		}
 		// A permanent failure ends the job as FAILED and drops the message; a transient one
@@ -219,6 +230,9 @@ func (p *Processor) Handle(ctx context.Context, m Message) {
 		if p.fail(ctx, qm.JobID, epoch, "CONVERT_FAILED", err, permanent, logger, obs) {
 			p.deleteMessage(ctx, m, logger)
 		}
+		return
+	}
+	if p.lost(jobCtx, lease, leaseErr, logger) {
 		return
 	}
 	if obs != nil {
@@ -242,13 +256,20 @@ func (p *Processor) Handle(ctx context.Context, m Message) {
 	file, err := gdal.Package(outPath, qm.OutputFormat)
 	finishDisk()
 	if err != nil {
-		p.fail(ctx, qm.JobID, epoch, "PACKAGE_FAILED", err, false, logger, obs)
+		if !p.lost(jobCtx, lease, leaseErr, logger) {
+			p.fail(ctx, qm.JobID, epoch, "PACKAGE_FAILED", err, false, logger, obs)
+		}
 		return
 	}
 	packageMS := time.Since(t).Milliseconds()
 	info, err := os.Stat(file)
 	if err != nil {
-		p.fail(ctx, qm.JobID, epoch, "PACKAGE_FAILED", err, false, logger, obs)
+		if !p.lost(jobCtx, lease, leaseErr, logger) {
+			p.fail(ctx, qm.JobID, epoch, "PACKAGE_FAILED", err, false, logger, obs)
+		}
+		return
+	}
+	if p.lost(jobCtx, lease, leaseErr, logger) {
 		return
 	}
 	if obs != nil {
@@ -265,16 +286,21 @@ func (p *Processor) Handle(ctx context.Context, m Message) {
 		"run-id": qm.RunID, "job-id": qm.JobID, "dataset-id": target.Dataset,
 		"output-format": qm.OutputFormat, "epoch": strconv.FormatInt(epoch, 10),
 	}
-	if err := p.Objects.Upload(ctx, key, file, meta); err != nil {
-		p.fail(ctx, qm.JobID, epoch, "UPLOAD_FAILED", err, false, logger, obs)
+	if err := p.Objects.Upload(jobCtx, key, file, meta); err != nil {
+		if !p.lost(jobCtx, lease, leaseErr, logger) {
+			p.fail(ctx, qm.JobID, epoch, "UPLOAD_FAILED", err, false, logger, obs)
+		}
 		return
 	}
 	uploadMS := time.Since(t).Milliseconds()
 
+	if p.lost(jobCtx, lease, leaseErr, logger) {
+		return
+	}
 	if obs != nil {
 		obs.write = true
 	}
-	err = p.Store.Commit(ctx, qm.JobID, epoch, jobstore.Result{
+	err = p.Store.Commit(jobCtx, qm.JobID, epoch, jobstore.Result{
 		OutputKey:    key,
 		OutputBytes:  info.Size(),
 		FeatureCount: stats.FeatureCount,
@@ -296,10 +322,15 @@ func (p *Processor) Handle(ctx context.Context, m Message) {
 		return
 	}
 	if err != nil {
-		logger.Error("commit failed", "error", err.Error())
+		if !p.lost(jobCtx, lease, leaseErr, logger) {
+			logger.Error("commit failed", "error", err.Error())
+		}
 		return
 	}
-	p.deleteMessage(ctx, m, logger)
+	if p.lost(jobCtx, lease, leaseErr, logger) {
+		return
+	}
+	p.deleteMessage(jobCtx, m, logger)
 	logger.Info("job succeeded", "features", stats.FeatureCount, "convert_ms", stats.WallMS, "peak_rss_mb", stats.PeakRSSMB)
 }
 
@@ -403,6 +434,34 @@ func profileValues(qm QueueMessage, gdalProfile string, obs *profileObs, peakDis
 		strconv.FormatInt(qm.InputBytes, 10), outBytes, maxShp, features,
 		wall, packageMS, cpu, rss, disk, ogrinfo, obs.errCode,
 	}
+}
+
+// lost reports that this attempt must not upload, commit, fail, or delete.
+// The job context is cancelled when the lease loop gives the attempt up, and the
+// deadline can pass a moment before that cancel is visible. The message stays
+// on the queue so another delivery can claim it.
+func (p *Processor) lost(jobCtx context.Context, lease *Lease, leaseErr <-chan error, logger *slog.Logger) bool {
+	expired := lease != nil && lease.Expired(p.Now())
+	if jobCtx.Err() == nil && !expired {
+		return false
+	}
+	var detail error
+	select {
+	case detail = <-leaseErr:
+	default:
+	}
+	if expired || (detail != nil && !errors.Is(detail, context.Canceled)) {
+		if detail == nil {
+			detail = errLeaseExpired
+		}
+		logger.Error("lease lost; leaving message for redelivery", "error", detail.Error())
+		return true
+	}
+	if detail == nil {
+		detail = jobCtx.Err()
+	}
+	logger.Error("job cancelled; leaving message for redelivery", "error", detail.Error())
+	return true
 }
 
 // fail records a failed attempt. permanent ends the job as FAILED (retrying will not help).
