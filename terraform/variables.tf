@@ -211,10 +211,6 @@ variable "scaler" {
     condition     = contains(["fixed", "cpu", "memory", "backlog-msgs", "backlog-work", "native"], var.scaler)
     error_message = "scaler: fixed, cpu, memory, backlog-msgs, backlog-work or native."
   }
-  validation {
-    condition     = var.scaler == "fixed"
-    error_message = "scaler: only fixed is implemented so far."
-  }
 }
 
 variable "scaler_cooldown" {
@@ -225,8 +221,51 @@ variable "scaler_cooldown" {
     error_message = "scaler_cooldown: none or out=<s>,in=<s>,band=<fraction>."
   }
   validation {
-    condition     = var.scaler_cooldown == "none"
-    error_message = "scaler_cooldown: only none is implemented so far."
+    # The band is a fraction below 1 (the autoscaler refuses anything else at startup).
+    condition     = var.scaler_cooldown == "none" || try(tonumber(regex("band=([0-9.]+)$", var.scaler_cooldown)[0]) < 1, false)
+    error_message = "scaler_cooldown: band is a fraction below 1."
+  }
+}
+
+# SCALER's settings (knobs.md, the SCALER row): the same for every pool, held constant
+# across the scaler comparison runs. Ignored with scaler = fixed.
+variable "scaler_min" {
+  description = "SCALER: fewest tasks per worker pool"
+  type        = number
+  default     = 1
+  validation {
+    condition     = var.scaler_min >= 1 && floor(var.scaler_min) == var.scaler_min
+    error_message = "scaler_min: a whole number >= 1."
+  }
+}
+
+variable "scaler_max" {
+  description = "SCALER: most tasks per worker pool (team spec: 12 tasks of 0.5 vCPU for the small pool)"
+  type        = number
+  default     = 12
+  validation {
+    condition     = var.scaler_max >= var.scaler_min && floor(var.scaler_max) == var.scaler_max
+    error_message = "scaler_max: a whole number >= scaler_min."
+  }
+}
+
+variable "scaler_target" {
+  description = "SCALER: per-task value the signal is steered to; null = the signal's default (cpu 60 %, memory 70 %, backlog-msgs 4 messages, backlog-work 1 drain time; native 60 % CPU)"
+  type        = number
+  default     = null
+  validation {
+    condition     = var.scaler_target == null || try(var.scaler_target > 0, false)
+    error_message = "scaler_target: a number > 0, or null for the signal's default."
+  }
+}
+
+variable "scaler_drain_s" {
+  description = "SCALER=backlog-work: seconds one task should take to drain its share of the queued work"
+  type        = number
+  default     = 300
+  validation {
+    condition     = var.scaler_drain_s > 0
+    error_message = "scaler_drain_s: a number of seconds > 0."
   }
 }
 

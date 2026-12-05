@@ -23,8 +23,9 @@ locals {
   }
 
   src_hash = { for name, globs in {
-    api    = ["api/**", "jobstore/**", "config/**", "datasets/**"]
-    worker = ["worker/cmd/**", "worker/internal/**", "worker/go.*", "worker/Dockerfile", "jobstore/**"]
+    api        = ["api/**", "jobstore/**", "config/**", "datasets/**"]
+    worker     = ["worker/cmd/**", "worker/internal/**", "worker/go.*", "worker/Dockerfile", "jobstore/**"]
+    autoscaler = ["autoscaler/cmd/**", "autoscaler/internal/**", "autoscaler/go.*", "autoscaler/Dockerfile", "jobstore/**"]
     } : name => sha1(join("", [
       for f in sort(flatten([for g in globs : tolist(fileset(local.repo_root, g))])) : filesha1("${local.repo_root}/${f}")
   ])) }
@@ -71,4 +72,33 @@ data "aws_ecr_image" "worker" {
   repository_name = split("/", module.worker_ecr.repository_url)[1]
   image_tag       = "latest"
   depends_on      = [terraform_data.worker_image]
+}
+
+# The autoscaler image exists only when an autoscaler task runs (autoscaler.tf).
+module "autoscaler_ecr" {
+  count           = local.autoscaled ? 1 : 0
+  source          = "./modules/ecr"
+  repository_name = "${local.prefix}-autoscaler"
+}
+
+resource "terraform_data" "autoscaler_image" {
+  count            = local.autoscaled ? 1 : 0
+  triggers_replace = local.src_hash["autoscaler"]
+
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-c"]
+    command     = <<-EOT
+      set -e
+      aws ecr get-login-password --region ${local.ecr_region} | docker login --username AWS --password-stdin ${local.ecr_registry}
+      docker build --platform linux/amd64 -f ${local.repo_root}/autoscaler/Dockerfile -t ${module.autoscaler_ecr[0].repository_url}:latest ${local.repo_root}
+      docker push ${module.autoscaler_ecr[0].repository_url}:latest
+    EOT
+  }
+}
+
+data "aws_ecr_image" "autoscaler" {
+  count           = local.autoscaled ? 1 : 0
+  repository_name = split("/", module.autoscaler_ecr[0].repository_url)[1]
+  image_tag       = "latest"
+  depends_on      = [terraform_data.autoscaler_image]
 }

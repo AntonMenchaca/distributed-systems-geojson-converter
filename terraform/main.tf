@@ -35,7 +35,7 @@ locals {
   }
 
   # Every knob, recorded by run.sh in each run's config.json (via `terraform output knobs`).
-  knobs = {
+  knobs = merge({
     UPLOAD_MODE        = var.upload_mode
     QUEUE_LAYOUT       = var.queue_layout
     SCHED_POLICY       = var.sched_policy
@@ -56,7 +56,18 @@ locals {
     INPUT_MODE         = var.input_mode
     SPLIT_K            = tostring(var.split_k)
     SPECULATE          = var.speculate
-  }
+    },
+    # SCALER's settings, recorded only when something scales (fixed ignores them).
+    var.scaler == "fixed" ? {} : {
+      SCALER_MIN     = tostring(var.scaler_min)
+      SCALER_MAX     = tostring(var.scaler_max)
+      SCALER_TARGET  = tostring(local.scaler_target)
+      SCALER_DRAIN_S = tostring(var.scaler_drain_s)
+  })
+
+  # SCALER_TARGET when scaler_target is null: the signal's default, the same as the
+  # autoscaler's (autoscaler/internal/scale.DefaultTarget). native tracks CPU.
+  scaler_target = coalesce(var.scaler_target, lookup({ cpu = 60, memory = 70, "backlog-msgs" = 4, "backlog-work" = 1, native = 60 }, var.scaler, 1))
 
   # profiling (step 2.1) is one task big enough that a large file is not sharing
   # the machine. Off: these are the TASK_SHAPE variables, unchanged.
