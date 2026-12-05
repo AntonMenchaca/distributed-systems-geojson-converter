@@ -13,3 +13,7 @@ p4-shared-fcfs-ikwo-s11,ikwo,gc-ikwo,2026-12-03T17:49:58Z,2026-12-03T19:08:29Z,6
 p4-shared-fcfs-r2-ikwo-s11,ikwo,gc-ikwo,2026-12-04T18:34:56Z,2026-12-04T19:39:16Z,5.25,4.77,18.11,0.30
 p4-shared-fcfs-r2-ikwo-s22,ikwo,gc-ikwo,2026-12-04T19:39:16Z,2026-12-04T20:13:53Z,2.88,2.60,9.81,0.16
 p4-shared-fcfs-r2-ikwo-s33,ikwo,gc-ikwo,2026-12-04T20:13:53Z,2026-12-04T20:52:06Z,3.19,2.87,10.83,0.18
+p4-shared-small-first-r2-ikwo-s11,ikwo,gc-ikwo,2026-12-04T21:20:28Z,2026-12-04T22:17:39Z,4.71,4.26,16.13,0.27
+p4-shared-small-first-r2-ikwo-s22,ikwo,gc-ikwo,2026-12-04T22:17:39Z,2026-12-04T22:53:00Z,2.95,2.65,10.02,0.17
+p4-shared-small-first-r2-retry-ikwo-s22,ikwo,gc-ikwo,2026-12-04T22:53:00Z,2026-12-05T18:04:18Z,95.94,86.35,326.20,5.38
+p4-shared-small-first-r2-ikwo-s33,ikwo,gc-ikwo,2026-12-05T18:04:18Z,2026-12-05T18:41:49Z,3.13,2.81,10.63,0.18
