@@ -1,0 +1,13 @@
+{
+  "version": "v0",
+  "passed": true,
+  "complete": true,
+  "unfinished": [],
+  "jobs": 12,
+  "checked": 12,
+  "status_counts": {
+    "SUCCEEDED": 12
+  },
+  "failures": [],
+  "run_id": "local-membudget-2"
+}
