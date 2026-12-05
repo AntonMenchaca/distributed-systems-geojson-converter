@@ -17,3 +17,6 @@ p4-shared-small-first-r2-ikwo-s11,ikwo,gc-ikwo,2026-12-04T21:20:28Z,2026-12-04T2
 p4-shared-small-first-r2-ikwo-s22,ikwo,gc-ikwo,2026-12-04T22:17:39Z,2026-12-04T22:53:00Z,2.95,2.65,10.02,0.17
 p4-shared-small-first-r2-retry-ikwo-s22,ikwo,gc-ikwo,2026-12-04T22:53:00Z,2026-12-05T18:04:18Z,95.94,86.35,326.20,5.38
 p4-shared-small-first-r2-ikwo-s33,ikwo,gc-ikwo,2026-12-05T18:04:18Z,2026-12-05T18:41:49Z,3.13,2.81,10.63,0.18
+p4-shared-weighted-r2-ikwo-s11,ikwo,gc-ikwo,2026-12-05T19:52:55Z,2026-12-05T20:58:11Z,5.34,4.84,18.38,0.30
+p4-shared-weighted-r2-ikwo-s22,ikwo,gc-ikwo,2026-12-05T20:58:11Z,2026-12-05T21:33:06Z,2.91,2.62,9.90,0.16
+p4-shared-weighted-r2-ikwo-s33,ikwo,gc-ikwo,2026-12-05T21:33:06Z,2026-12-05T22:11:33Z,3.20,2.88,10.90,0.18
