@@ -89,4 +89,5 @@ func (d Decision) with(desired int, action, reason string) Decision {
 	return d
 }
 
-func secs(d time.Duration) string { return fmt.Sprintf("%.0fs", d.Seconds()) }
+// secs keeps a tenth of a second, so a hold at 59.997 s does not read "60s, need 60s".
+func secs(d time.Duration) string { return fmt.Sprintf("%.1fs", d.Seconds()) }

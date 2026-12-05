@@ -13,7 +13,7 @@ object is profiles/<run_id>/<job_id>.csv, one header and one row. This joins the
 file with a single header. A run with no such objects leaves profile.csv unwritten.
 
 scaling.csv (--scaling-out, with the run's --since and --until) is the autoscaler's decisions
-during the run. The autoscaler copies its rows to scaling/<started>.csv, one object per
+during the run. The autoscaler copies its rows to scaling/<started>-<host>.csv, one object per
 process start; this keeps the rows timestamped inside the run. SCALER=fixed or native writes
 no rows, so scaling.csv is left unwritten.
 
@@ -186,7 +186,7 @@ SCALING_COLUMNS = ["ts", "pool", "service", "signal", "value", "target", "curren
 
 
 def scaling_rows_from_bodies(bodies: list[str], since: datetime, until: datetime) -> list[dict]:
-    """The rows of every scaling/<started>.csv body whose ts is in [since, until], by ts then
+    """The rows of every scaling/<started>-<host>.csv body whose ts is in [since, until], by ts then
     pool. A body with any other header is an error."""
     rows = []
     for body in bodies:
@@ -203,7 +203,7 @@ def scaling_rows_from_bodies(bodies: list[str], since: datetime, until: datetime
 
 def write_scaling(s3, bucket: str, since: datetime, until: datetime, dest: Path) -> int:
     """Join the autoscaler's decisions between since and until into dest (scaling.csv). The
-    autoscaler writes one object per process start, scaling/<started>.csv, not per run, so the
+    autoscaler writes one object per process start, scaling/<started>-<host>.csv, not per run, so the
     run's rows are picked by time. No rows (SCALER=fixed or native) leaves dest uncreated."""
     keys = []
     for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix="scaling/"):

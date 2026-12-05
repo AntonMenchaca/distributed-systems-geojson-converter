@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
@@ -42,7 +43,7 @@ type config struct {
 	LogStart  int               // ECS_LOG_INITIAL: ECS_MODE=log's starting task count
 	JobsTable string            // JOBS_TABLE (backlog-work)
 	QueueURLs map[string]string // QUEUE_URL_JOBS[_SMALL|_LARGE] by queue name (backlog-msgs)
-	Bucket    string            // BUCKET: where scaling/<started>.csv is copied; "" = local file only
+	Bucket    string            // BUCKET: where scaling/<started>-<host>.csv is copied; "" = local file only
 	S3Path    bool              // S3_FORCE_PATH_STYLE (LocalStack)
 	CSVPath   string            // SCALING_CSV: the local copy
 }
@@ -155,11 +156,12 @@ func loadConfig(getenv func(string) string) (config, error) {
 	return cfg, nil
 }
 
-// csvKey is the S3 key of this process's scaling.csv. One file per autoscaler start, so a
-// restarted task never overwrites the rows of the one before; tools/collect.py joins every
-// file under scaling/ and keeps a run's time window.
-func csvKey(started time.Time) string {
-	return "scaling/" + started.UTC().Format("20060102T150405Z") + ".csv"
+// csvKey is the S3 key of this process's scaling.csv. One file per autoscaler start (the
+// host name keeps two starts in the same second apart), so a restarted task never overwrites
+// the rows of the one before; tools/collect.py joins every file under scaling/ and keeps a
+// run's time window.
+func csvKey(started time.Time, host string) string {
+	return "scaling/" + started.UTC().Format("20060102T150405Z") + "-" + host + ".csv"
 }
 
 func main() {
@@ -202,7 +204,8 @@ func main() {
 	rec := &scale.CSVRecorder{Path: cfg.CSVPath}
 	key := ""
 	if cfg.Bucket != "" {
-		key = csvKey(time.Now())
+		host, _ := os.Hostname()
+		key = csvKey(time.Now(), cmp.Or(host, "autoscaler"))
 		rec.Upload = awsx.Uploader{Client: s3.NewFromConfig(awsCfg, func(o *s3.Options) { o.UsePathStyle = cfg.S3Path }),
 			Bucket: cfg.Bucket, Key: key}.Upload
 	}

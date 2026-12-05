@@ -68,7 +68,7 @@ func TestBadValuesAreStartupErrors(t *testing.T) {
 }
 
 func TestCSVKey(t *testing.T) {
-	if k := csvKey(time.Date(2026, 12, 5, 10, 1, 2, 0, time.UTC)); k != "scaling/20261205T100102Z.csv" {
+	if k := csvKey(time.Date(2026, 12, 5, 10, 1, 2, 0, time.UTC), "ip-10-0-1-5"); k != "scaling/20261205T100102Z-ip-10-0-1-5.csv" {
 		t.Fatal(k)
 	}
 }
