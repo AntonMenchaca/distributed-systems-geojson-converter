@@ -12,6 +12,11 @@ profile.csv is written only when the worker uploaded rows for this run (PROFILE=
 object is profiles/<run_id>/<job_id>.csv, one header and one row. This joins them into one
 file with a single header. A run with no such objects leaves profile.csv unwritten.
 
+scaling.csv (--scaling-out, with the run's --since and --until) is the autoscaler's decisions
+during the run. The autoscaler copies its rows to scaling/<started>.csv, one object per
+process start; this keeps the rows timestamped inside the run. SCALER=fixed or native writes
+no rows, so scaling.csv is left unwritten.
+
 Latency comes only from the job record's server-side timestamps, never from Locust:
     queue_wait_s  first_started_at - enqueued_at   (time before any worker picked the job up)
     processing_s  committed_at - started_at        (the final attempt, from claim to commit)
@@ -175,6 +180,46 @@ def write_profiles(s3, bucket: str, run_id: str, dest: Path) -> int:
     return len(rows)
 
 
+# Same order as autoscaler/internal/scale.Columns: one row per pool per autoscaler tick.
+SCALING_COLUMNS = ["ts", "pool", "service", "signal", "value", "target", "current", "running",
+                   "desired_raw", "desired_clamped", "desired", "action", "reason"]
+
+
+def scaling_rows_from_bodies(bodies: list[str], since: datetime, until: datetime) -> list[dict]:
+    """The rows of every scaling/<started>.csv body whose ts is in [since, until], by ts then
+    pool. A body with any other header is an error."""
+    rows = []
+    for body in bodies:
+        reader = csv.DictReader(io.StringIO(body))
+        if list(reader.fieldnames or []) != SCALING_COLUMNS:
+            raise ValueError(f"scaling object header {reader.fieldnames!r} does not match {SCALING_COLUMNS}")
+        for raw in reader:
+            ts = parse_ts(raw["ts"])
+            if ts is not None and since <= ts <= until:
+                rows.append({c: raw.get(c) or "" for c in SCALING_COLUMNS})
+    rows.sort(key=lambda r: (r["ts"], r["pool"]))
+    return rows
+
+
+def write_scaling(s3, bucket: str, since: datetime, until: datetime, dest: Path) -> int:
+    """Join the autoscaler's decisions between since and until into dest (scaling.csv). The
+    autoscaler writes one object per process start, scaling/<started>.csv, not per run, so the
+    run's rows are picked by time. No rows (SCALER=fixed or native) leaves dest uncreated."""
+    keys = []
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix="scaling/"):
+        keys += [o["Key"] for o in page.get("Contents", []) if o["Key"].endswith(".csv")]
+    bodies = [s3.get_object(Bucket=bucket, Key=k)["Body"].read().decode() for k in sorted(keys)]
+    rows = scaling_rows_from_bodies(bodies, since, until)
+    if not rows:
+        return 0
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with dest.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=SCALING_COLUMNS, lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    return len(rows)
+
+
 def main(argv: list[str] | None = None) -> int:
     import boto3
 
@@ -183,9 +228,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--attempts-out", type=Path, help="also write one row per attempt here (attempts.csv)")
     ap.add_argument("--profile-out", type=Path, help="join profiles/<run_id>/<job_id>.csv into this file when any exist")
+    ap.add_argument("--scaling-out", type=Path, help="join the autoscaler's scaling/*.csv rows between --since and --until into this file when any exist")
+    ap.add_argument("--since", type=parse_ts, help="run start (ISO 8601), for --scaling-out")
+    ap.add_argument("--until", type=parse_ts, help="run end (ISO 8601), for --scaling-out")
     ap.add_argument("--bucket", default=os.environ.get("BUCKET", "gc-local"))
     ap.add_argument("--table", default=os.environ.get("JOBS_TABLE", "jobs"))
     args = ap.parse_args(argv)
+    if args.scaling_out is not None and (args.since is None or args.until is None):
+        ap.error("--scaling-out needs --since and --until")
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with contextlib.ExitStack() as stack:
@@ -201,6 +251,15 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         if nprof:
             print(f"collect: {nprof} profile rows -> {args.profile_out}")
+    if args.scaling_out is not None:
+        s3 = boto3.client("s3", config=boto3.session.Config(s3={"addressing_style": "path"}))
+        try:
+            nscale = write_scaling(s3, args.bucket, args.since, args.until, args.scaling_out)
+        except ValueError as e:
+            print(f"collect: {e}", file=sys.stderr)
+            return 1
+        if nscale:
+            print(f"collect: {nscale} scaling rows -> {args.scaling_out}")
     if n == 0:
         print(f"no jobs for run_id {args.run_id}", file=sys.stderr)
         return 2

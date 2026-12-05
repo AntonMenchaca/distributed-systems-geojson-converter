@@ -44,11 +44,12 @@ Each object is one header and one row. A later attempt of the same job replaces 
 | `tasks.csv` | sampler | ECS task start and stop times per service |
 | `events.csv` | `run.sh`, chaos tools | timestamped run events (start, kill, drain, end) |
 | `resources.csv` | sampler | Container Insights CPU and memory per task |
+| `scaling.csv` | autoscaler, joined by `tools/collect.py`, and only when `SCALER` is `cpu`, `memory`, `backlog-msgs` or `backlog-work` | one row per worker pool per 10 s tick: `ts, pool, service, signal, value, target, current, running, desired_raw, desired_clamped, desired, action, reason`. `value` is the signal per running task; `current` is the service's desired count before the tick; `desired_raw` = ceil(max(running, 1) × value / target), `desired_clamped` is that within `SCALER_MIN`..`SCALER_MAX`, and `desired` is what the service was set to after the `SCALER_COOLDOWN` band and cooldowns. `action` is `out`, `in`, `none` (already at the count), `hold` (a rule held a change, or the signal was unavailable; `reason` says which) or `error` (ECS refused). Empty cells were not computed. The autoscaler copies its rows to `scaling/<started>.csv` in the bucket, one object per process start; `collect.py` keeps the rows between the run's start and end. Absent for `fixed` and `native` |
 | `locust_*.csv` | Locust | submit-side stats only; latency never comes from here |
 | `verify.json` | `tools/verify.py` | per-job output checks; the run fails on any failure |
 | `profile.csv` | `tools/collect.py`, and only when `profiles/<run>/` has objects | one row per profiled job, joined from `profiles/<run>/<job_id>.csv`: `run_id, job_id, dataset_id, output_format, gdal_profile, input_bytes, output_bytes, max_shp_component_bytes, output_features, wall_ms, package_ms, cpu_s, peak_rss_mb, peak_disk_mb, ogrinfo_ms, error`. `peak_rss_mb` is the larger of the /proc sample peak and rusage, rounded up to whole MiB. `peak_disk_mb` is the whole job directory, same rounding (1 s ticker plus a final sample). `max_shp_component_bytes` is the larger of `.shp`/`.dbf` before zip, empty for other formats. `error` is empty on success. A cell is empty when that stage did not run. Absent when the run did not profile |
 
-`profile.csv` is the exception to the table above: a run with profiling off does not get the file. Local Compose runs use the same collector, so the file lands in `results/<run>/` there too.
+`profile.csv` and `scaling.csv` are the exceptions to the table above: a run with profiling off, or with no autoscaler, does not get the file. Local Compose runs use the same collector, so the file lands in `results/<run>/` there too.
 
 A run that could not finish has an `INCOMPLETE` file in its folder explaining why.
 
