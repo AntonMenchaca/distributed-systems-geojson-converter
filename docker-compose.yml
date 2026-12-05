@@ -102,6 +102,35 @@ services:
     # locally. `docker compose stop` still stays stopped.
     restart: unless-stopped
 
+  autoscaler:
+    # Not started by plain `up`. Exercises the SCALER loop against the local queues and jobs
+    # table with ECS_MODE=log: no ECS, the decisions are logged and written to scaling.csv
+    # (here and to s3://gc-local/scaling/), and the local worker count never changes. cpu and
+    # memory need Container Insights, so only backlog-msgs and backlog-work work locally:
+    #   SCALER=backlog-work docker compose --profile autoscaler up --build autoscaler api
+    profiles: ["autoscaler"]
+    build:
+      context: .
+      dockerfile: autoscaler/Dockerfile
+    environment:
+      <<: *aws-local
+      SCALER: ${SCALER:-fixed}
+      SCALER_COOLDOWN: ${SCALER_COOLDOWN:-none}
+      # Empty: the autoscaler's defaults (knobs.md, the SCALER row).
+      SCALER_MIN: ${SCALER_MIN:-}
+      SCALER_MAX: ${SCALER_MAX:-}
+      SCALER_TARGET: ${SCALER_TARGET:-}
+      SCALER_DRAIN_S: ${SCALER_DRAIN_S:-}
+      SCALER_INTERVAL_S: ${SCALER_INTERVAL_S:-10}
+      # One local pool; with QUEUE_LAYOUT=by-size use worker:worker:jobs-small+jobs-large.
+      SCALER_POOLS: ${SCALER_POOLS:-worker:worker:jobs}
+      ECS_MODE: log
+      ECS_LOG_INITIAL: "1"
+      SCALING_CSV: /tmp/scaling.csv
+    depends_on:
+      localstack:
+        condition: service_healthy
+
   prometheus:
     image: prom/prometheus:v3.15.0
     volumes:
