@@ -1,0 +1,6 @@
+task_id,service,last_status,started_at,stopped_at,stop_code,stopped_reason
+arn:aws:ecs:us-east-1:109538507402:task/gc-ikwo-cluster/9665cd908e5640bdb27231bf722645f8,gc-ikwo-api,RUNNING,2026-12-04T18:41:16.659Z,,,
+arn:aws:ecs:us-east-1:109538507402:task/gc-ikwo-cluster/0b01175a7389435f8dfd1405cf3c2f65,gc-ikwo-worker,RUNNING,2026-12-04T18:35:00.357Z,,,
+arn:aws:ecs:us-east-1:109538507402:task/gc-ikwo-cluster/5aeae908188d410a8cb2ca505af2d4cf,gc-ikwo-worker,RUNNING,2026-12-04T18:35:00.065Z,,,
+arn:aws:ecs:us-east-1:109538507402:task/gc-ikwo-cluster/edf3a62ca4a74362b3c307d2aca37761,gc-ikwo-worker,RUNNING,2026-12-04T18:35:00.507Z,,,
+arn:aws:ecs:us-east-1:109538507402:task/gc-ikwo-cluster/f1c59c11ae3c442bada82391c13df863,gc-ikwo-worker,RUNNING,2026-12-04T18:34:56.760Z,,,
