@@ -26,3 +26,6 @@ p2,datasets/p2.geojson,197291,1000,LineString|Point|Polygon,2665,2,a0ad7dde064a7
 p3,datasets/p3.geojson,257917,1000,Polygon,5000,2,e195191ebc838abb8ebb670bfaa3e1d8bd7882ed90cb1c267c65dc9a9c4d8941,synthetic:tools/gen_geojson.py --poison P3 --seed 11
 p4,datasets/p4.geojson,259815570,1,Polygon,10485762,2,de2e10167c803680586f4f3800a69bd4ca5ef480dae059339469d00504a3bd70,synthetic:tools/gen_geojson.py --poison P4 --seed 11
 p6,datasets/p6.geojson,259857,,,,,f5811bdcf5474a4924601542606bfd2c81f36a54d0df3eecdb9d4d4e7d9892f6,synthetic:tools/gen_geojson.py --poison P6 --seed 11
+b1,datasets/b1.geojson,13287234,258,MultiPolygon|Polygon,548471,168,239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255,https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_0_countries.geojson
+b2,datasets/b2.geojson,40726851,4596,MultiPolygon|Polygon,1295319,121,22d0e3ad85eb3e27f17cabf8ba2d50e554fbc27a87796ff891d958185da62fb5,https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_1_states_provinces.geojson
+b3,datasets/b3.geojson,10157965,11,MultiPolygon|Polygon,446175,3,1ac90796408bc6ad6911d69448485d3c4dbf2190370080368a09976e1c9f7416,https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_land.geojson

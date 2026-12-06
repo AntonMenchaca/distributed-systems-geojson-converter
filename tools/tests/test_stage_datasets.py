@@ -1,4 +1,5 @@
 import io
+import json
 import urllib.error
 import zipfile
 
@@ -128,6 +129,54 @@ def test_h2_files_are_measured_then_restaged(tmp_path, monkeypatch):
                          "--only", H2_IDS], upload=upload)
     assert len(uploads) == 11
     assert not list((tmp_path / "w2").iterdir())
+
+
+# --- H.7 "Break it" files ---------------------------------------------------------------------
+
+def fake_break_it_download(tmp_path, pretty=True):
+    """Third-party GeoJSON: pretty-printed (not one feature per line), mixed geometry, unicode."""
+    def download(url, dest, **kw):
+        fc = {"type": "FeatureCollection", "features": [
+            {"type": "Feature", "properties": {"name": "Fidji", "name_zh": "斐济"},
+             "geometry": {"type": "MultiPolygon", "coordinates": [[[[179, -17], [-179, -17], [-179, -16], [179, -17]]]]}},
+            {"type": "Feature", "properties": {"name": "Point"}, "geometry": {"type": "Point", "coordinates": [0, 0]}},
+        ]}
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(json.dumps(fc, ensure_ascii=False, indent=2 if pretty else None), encoding="utf-8")
+        return dest
+    return download
+
+
+def test_break_it_files_are_measured_then_restaged(tmp_path, monkeypatch):
+    monkeypatch.setattr(stage_datasets, "download", fake_break_it_download(tmp_path))
+    out, uploads = tmp_path / "datasets.csv", []
+    upload = lambda path, bucket, key: uploads.append(key)
+    stage_datasets.main(["--bucket", "b", "--workdir", str(tmp_path / "w"), "--measure",
+                         "--catalog", str(tmp_path / "none.csv"), "--catalog-out", str(out),
+                         "--only", "b1,b2,b3"], upload=upload)
+    rows = stage_datasets.read_catalog(out)
+    assert list(rows) == ["b1", "b2", "b3"]
+    assert rows["b1"]["features"] == "2" and rows["b1"]["vertex_count"] == "5"
+    assert rows["b1"]["geometry_type"] == "MultiPolygon|Point" and rows["b1"]["attribute_count"] == "2"
+    assert rows["b1"]["source"].startswith("https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/")
+
+    uploads.clear()                                         # next sitting: download and check
+    stage_datasets.main(["--bucket", "b", "--workdir", str(tmp_path / "w2"), "--catalog", str(out),
+                         "--only", "b1,b2,b3"], upload=upload)
+    assert uploads == ["datasets/b1.geojson", "datasets/b2.geojson", "datasets/b3.geojson"]
+    assert not list((tmp_path / "w2").iterdir())
+
+
+def test_changed_break_it_file_stops_restaging(tmp_path, monkeypatch):
+    monkeypatch.setattr(stage_datasets, "download", fake_break_it_download(tmp_path, pretty=True))
+    out, up = tmp_path / "datasets.csv", (lambda *a: None)
+    stage_datasets.main(["--bucket", "b", "--workdir", str(tmp_path / "w"), "--measure",
+                         "--catalog", str(tmp_path / "none.csv"), "--catalog-out", str(out),
+                         "--only", "b1"], upload=up)
+    monkeypatch.setattr(stage_datasets, "download", fake_break_it_download(tmp_path, pretty=False))
+    with pytest.raises(stage_datasets.ShaMismatch):
+        stage_datasets.main(["--bucket", "b", "--workdir", str(tmp_path / "w2"), "--catalog", str(out),
+                             "--only", "b1"], upload=up)
 
 
 def test_measure_merges_into_the_committed_catalog(tmp_path, monkeypatch):
