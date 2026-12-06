@@ -189,12 +189,14 @@ Mean queue wait (time from submitted to started), from M/G/4 (Allen–Cunneen) f
 
 ## Phase 4 record
 
-| Run | Seed | Small p50 / p95 / p99 turnaround (s) | Large p50 turnaround (s) | Notes |
-| --- | --- | --- | --- | --- |
-| `p4-shared-fcfs` | 11 / 22 / 33 | | | |
-| `p4-shared-small-first` | 11 / 22 / 33 | | | |
-| `p4-shared-weighted` | 11 / 22 / 33 | | | |
-| `p4-split` | 11 / 22 / 33 | | | |
+Turnaround, pooled over seeds 11, 22 and 33 of the `-r2` runs (161 small and 25 large jobs per configuration; `results/p4/p4-<config>-r2-ikwo-s<seed>/jobs.csv`). All four configurations ran on the code at `e4dbd74`. Charts: `results/figures/p4-<config>-r2-…png`.
+
+| Run | Small mean / p50 / p95 / p99 (s) | Large mean / p50 (s) | Notes |
+| --- | --- | --- | --- |
+| `p4-shared-fcfs-r2` | 49.5 / 22.6 / 194.2 / 236.2 | 289.0 / 281.6 | Baseline. The first run, `p4-shared-fcfs-ikwo-s11`, overloaded and is excluded (see the revision below) |
+| `p4-shared-small-first-r2` | 35.0 / 17.9 / 128.9 / 184.8 | 285.1 / 311.9 | s22 from `p4-shared-small-first-r2-retry-ikwo-s22`; the first s22 run lost one submission (`HTTP 0`) and is kept as `INCOMPLETE` |
+| `p4-shared-weighted-r2` | 51.5 / 23.9 / 190.6 / 309.7 | 277.2 / 296.8 | |
+| `p4-split-r2` | 39.9 / 19.3 / 171.8 / 252.8 | 346.5 / 317.1 | 2 + 2 workers |
 
 **Compare (4.4):**
 
