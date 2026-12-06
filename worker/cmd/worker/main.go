@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
-	"strings"
 	"syscall"
 	"time"
 
@@ -27,21 +26,27 @@ import (
 // config is everything the worker reads from the environment. Knobs are validated here, so
 // an unknown or not-yet-built value is a startup error, never a silent default (knobs.md).
 type config struct {
-	JobsTable    string
-	QueueURL     string   // the first queue read; the fallback for deleting a message
-	QueueURLs    []string // the queues this worker reads, in the order SCHED_POLICY needs
-	QueueLayout  string   // QUEUE_LAYOUT
-	SchedPolicy  string   // SCHED_POLICY
-	Pool         string   // WORKER_POOL: shared, or small / large under POOL_LAYOUT=split (wiring)
-	Bucket       string
-	WorkDir      string
-	S3PathStyle  bool
-	Concurrency  int    // WORKER_CONCURRENCY=fixed-<n>
+	JobsTable   string
+	QueueURL    string   // the first queue read; the fallback for deleting a message
+	QueueURLs   []string // the queues this worker reads, in the order SCHED_POLICY needs
+	QueueLayout string   // QUEUE_LAYOUT
+	SchedPolicy string   // SCHED_POLICY
+	Pool        string   // WORKER_POOL: shared, or small / large under POOL_LAYOUT=split (wiring)
+	Bucket      string
+	WorkDir     string
+	S3PathStyle bool
+	Concurrency int // WORKER_CONCURRENCY=fixed-<n> or one (1); 0 under mem-budget
+	// MemBudget is WORKER_CONCURRENCY=mem-budget: TASK_MEMORY_MB and TASK_DISK_MB are the
+	// task's memory and ephemeral disk (wiring from TASK_SHAPE), EstimatesPath its disk model.
+	MemBudget     bool
+	TaskMemoryMB  float64
+	TaskDiskMB    float64
+	EstimatesPath string
 	LeaseMode     string // LEASE_MODE
 	CommitMode    string // COMMIT_MODE
 	ErrorClassify string // ERROR_CLASSIFY
 	Profile       string // GDAL_PROFILE
-	ShutdownMode string // SHUTDOWN_MODE
+	ShutdownMode  string // SHUTDOWN_MODE
 	// MeasureProfile is PROFILE=1: the loop runs one job at a time and ConvertProfile
 	// samples that child's RSS. It is not GDAL_PROFILE, and it is not a knobs.md knob.
 	MeasureProfile bool
@@ -61,18 +66,18 @@ func loadConfig(getenv func(string) string) (config, error) {
 		return def
 	}
 	cfg := config{
-		JobsTable:    getenv("JOBS_TABLE"),
-		QueueLayout:  or("QUEUE_LAYOUT", "single"),
-		SchedPolicy:  or("SCHED_POLICY", "fcfs"),
-		Pool:         or("WORKER_POOL", "shared"),
-		Bucket:       getenv("BUCKET"),
-		WorkDir:      or("WORK_DIR", os.TempDir()),
-		S3PathStyle:  getenv("S3_FORCE_PATH_STYLE") == "true",
+		JobsTable:     getenv("JOBS_TABLE"),
+		QueueLayout:   or("QUEUE_LAYOUT", "single"),
+		SchedPolicy:   or("SCHED_POLICY", "fcfs"),
+		Pool:          or("WORKER_POOL", "shared"),
+		Bucket:        getenv("BUCKET"),
+		WorkDir:       or("WORK_DIR", os.TempDir()),
+		S3PathStyle:   getenv("S3_FORCE_PATH_STYLE") == "true",
 		LeaseMode:     or("LEASE_MODE", "fixed-30s"),
 		CommitMode:    or("COMMIT_MODE", "blind"),
 		ErrorClassify: or("ERROR_CLASSIFY", "off"),
 		Profile:       or("GDAL_PROFILE", "defaults"),
-		ShutdownMode: or("SHUTDOWN_MODE", "ignore"),
+		ShutdownMode:  or("SHUTDOWN_MODE", "ignore"),
 	}
 	for k, v := range map[string]string{"JOBS_TABLE": cfg.JobsTable, "BUCKET": cfg.Bucket} {
 		if v == "" {
@@ -96,17 +101,22 @@ func loadConfig(getenv func(string) string) (config, error) {
 	}
 
 	conc := or("WORKER_CONCURRENCY", "fixed-4")
-	switch {
-	case conc == "mem-budget":
-		return config{}, fmt.Errorf("WORKER_CONCURRENCY=mem-budget: not implemented yet")
-	case strings.HasPrefix(conc, "fixed-"):
-		n, err := strconv.Atoi(strings.TrimPrefix(conc, "fixed-"))
-		if err != nil || n < 1 {
-			return config{}, fmt.Errorf("WORKER_CONCURRENCY=%q: want fixed-<n> with n >= 1", conc)
+	budget, err := loop.ParseConcurrency(conc)
+	if err != nil {
+		return config{}, err
+	}
+	if budget != nil {
+		cfg.Concurrency, _, _ = budget.Limits()
+	} else {
+		cfg.MemBudget = true
+		cfg.EstimatesPath = or("ESTIMATES_PATH", "config/estimates.json")
+		for k, dst := range map[string]*float64{"TASK_MEMORY_MB": &cfg.TaskMemoryMB, "TASK_DISK_MB": &cfg.TaskDiskMB} {
+			v, err := strconv.ParseFloat(getenv(k), 64)
+			if err != nil || v <= 0 {
+				return config{}, fmt.Errorf("WORKER_CONCURRENCY=mem-budget needs %s, the task's size in MiB (got %q)", k, getenv(k))
+			}
+			*dst = v
 		}
-		cfg.Concurrency = n
-	default:
-		return config{}, fmt.Errorf("WORKER_CONCURRENCY=%q: want fixed-<n> or mem-budget", conc)
 	}
 
 	// PROFILE=1 forces a single slot even when WORKER_CONCURRENCY is higher, so a
@@ -116,6 +126,7 @@ func loadConfig(getenv func(string) string) (config, error) {
 	case "1":
 		cfg.MeasureProfile = true
 		cfg.Concurrency = 1
+		cfg.MemBudget = false
 	default:
 		return config{}, fmt.Errorf("PROFILE=%q: want 0 or 1", profileMode)
 	}
@@ -238,14 +249,33 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	logger.Info("starting worker", "concurrency", cfg.Concurrency, "lease_mode", cfg.LeaseMode,
+	budget, err := newBudget(cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+	_, budgetMem, budgetDisk := budget.Limits()
+	logger.Info("starting worker", "concurrency", cfg.Concurrency, "mem_budget", cfg.MemBudget,
+		"budget_mem_mb", budgetMem, "budget_disk_mb", budgetDisk, "lease_mode", cfg.LeaseMode,
 		"commit_mode", cfg.CommitMode, "error_classify", cfg.ErrorClassify,
 		"gdal_profile", cfg.Profile, "profile", cfg.MeasureProfile,
 		"shutdown_mode", cfg.ShutdownMode,
 		"queue_layout", cfg.QueueLayout, "sched_policy", cfg.SchedPolicy, "worker_pool", cfg.Pool,
 		"chaos_enabled", chaos.Enabled(os.Getenv), "task_id", taskID)
 	loop.New(loop.Config{
-		SQS: sqsClient, Policy: policy, QueueURL: cfg.QueueURL, Concurrency: cfg.Concurrency, WaitSeconds: 20,
+		SQS: sqsClient, Policy: policy, QueueURL: cfg.QueueURL, Budget: budget, WaitSeconds: 20,
 		VisibilityTimeoutS: cfg.VisibilityTimeoutS, Handle: proc.Handle, Logger: logger,
 	}).Run(ctx)
+}
+
+// newBudget is WORKER_CONCURRENCY's job limit: n slots, or the task's memory and disk with
+// each job's share predicted from its message and config/estimates.json.
+func newBudget(cfg config) (*loop.Budget, error) {
+	if !cfg.MemBudget {
+		return loop.NewFixed(cfg.Concurrency), nil
+	}
+	est, err := loop.LoadEstimates(cfg.EstimatesPath)
+	if err != nil {
+		return nil, err
+	}
+	return loop.MemBudgetForTask(cfg.TaskMemoryMB, cfg.TaskDiskMB, est)
 }

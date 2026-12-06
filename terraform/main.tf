@@ -202,5 +202,8 @@ module "worker" {
     WORK_DIR           = "/tmp/jobs"
     # Not a knob. 0 leaves crash_at / pause_s / slow on a trace inert. T-fail sets 1.
     CHAOS_ENABLED = var.chaos_enabled
+    # Wiring from TASK_SHAPE: the task's size in MiB, which WORKER_CONCURRENCY=mem-budget fills.
+    TASK_MEMORY_MB = tostring(local.worker_task_memory)
+    TASK_DISK_MB   = tostring(local.worker_task_ephemeral_gb * 1024)
   }, var.profiling ? { PROFILE = "1" } : {})
 }

@@ -55,7 +55,29 @@ func TestLoadConfigRejectsUnknownOrUnbuiltKnobs(t *testing.T) {
 		}
 	}
 	if _, err := loadConfig(env(with("WORKER_CONCURRENCY", "mem-budget"))); err == nil {
-		t.Error("mem-budget accepted though not implemented")
+		t.Error("mem-budget accepted without TASK_MEMORY_MB / TASK_DISK_MB")
+	}
+}
+
+func TestLoadConfigMemBudgetAndOne(t *testing.T) {
+	m := with("WORKER_CONCURRENCY", "mem-budget")
+	m["TASK_MEMORY_MB"], m["TASK_DISK_MB"] = "4096", "20480"
+	cfg, err := loadConfig(env(m))
+	if err != nil || !cfg.MemBudget || cfg.TaskMemoryMB != 4096 || cfg.TaskDiskMB != 20480 {
+		t.Fatalf("mem-budget: %+v, %v", cfg, err)
+	}
+	m["ESTIMATES_PATH"] = "../../../config/estimates.json"
+	cfg, _ = loadConfig(env(m))
+	b, err := newBudget(cfg)
+	if err != nil || !b.MemBudget() {
+		t.Fatalf("newBudget(mem-budget) = %v, %v", b, err)
+	}
+	m["PROFILE"] = "1"
+	if cfg, err := loadConfig(env(m)); err != nil || cfg.MemBudget || cfg.Concurrency != 1 {
+		t.Fatalf("PROFILE=1 with mem-budget: %+v, %v; want one job at a time", cfg, err)
+	}
+	if cfg, err := loadConfig(env(with("WORKER_CONCURRENCY", "one"))); err != nil || cfg.Concurrency != 1 || cfg.MemBudget {
+		t.Fatalf("one: %+v, %v", cfg, err)
 	}
 }
 
