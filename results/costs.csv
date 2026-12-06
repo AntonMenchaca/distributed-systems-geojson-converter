@@ -12,3 +12,5 @@ p1-base-anton-s33,anton,gc-anton,2026-11-30T01:17:49Z,2026-11-30T02:08:33Z,4.06,
 p3-lease-heartbeat-samuel-s11,samuel,gc-samuel,2026-12-05T22:11:00Z,2026-12-05T22:53:29Z,3.13,2.78,10.41,0.17
 p3-lease-heartbeat-r2-samuel-s11,samuel,gc-samuel,2026-12-06T14:54:40Z,2026-12-06T18:04:40Z,15.21,13.63,51.36,0.85
 p3-commit-fenced-samuel-s11,samuel,gc-samuel,2026-12-06T18:11:48Z,2026-12-06T19:06:17Z,4.45,4.00,15.08,0.25
+p3-dlq-classify-samuel-s11,samuel,gc-samuel,2026-12-06T19:34:05Z,2026-12-06T20:30:08Z,4.58,4.13,15.59,0.26
+p3-concurrency-membudget-samuel-s11,samuel,gc-samuel,2026-12-06T20:30:08Z,2026-12-06T21:24:29Z,4.25,3.79,14.27,0.24

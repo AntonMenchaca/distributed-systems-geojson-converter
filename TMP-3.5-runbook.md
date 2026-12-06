@@ -189,7 +189,7 @@ cd terraform
 terraform apply -var-file=p3-dlq-classify.tfvars
 
 cd ..
-.venv\Scripts\python tools\run.py p3 p3-dlq-classify-samuel-s11 traces\fail-s11.csv terraform\p3-dlq-classify.tfvars --drain-s 900
+.venv\Scripts\python tools\run.py p3 p3-dlq-classify-samuel-s11 traces\p3-dlq-s11.csv terraform\p3-dlq-classify.tfvars --drain-s 900
 
 cd terraform
 terraform destroy -var-file=p3-dlq-classify.tfvars

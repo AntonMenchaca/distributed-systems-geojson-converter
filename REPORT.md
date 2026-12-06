@@ -160,3 +160,10 @@ Prediction versus result, one gap per run:
 - **p2-gdal-gpkg:** Slowdown is ~8×, larger than a mild increase; RSS unchanged as predicted.
 - **p2-limits:** California Shapefile succeeded; the 2 GB cap did not bind at out÷in ≈ 0.29.
 - **p2-stream:** Matched — refused at preflight; no disk/wall comparison possible.
+
+
+# Phase 3 runs (step 3.5-B)
+
+## 3c trace differs from 3a/3b
+
+3c (`p3-dlq-classify-samuel-s11`) replays `traces/p3-dlq-s11.csv`, not `traces/fail-s11.csv`. It is `fail-s11` plus four Break-it rows (`b1` shp at 30 s, `b2` gpkg at 180 s, `b3` fgdb at 420 s, `b1` gpkg at 900 s), so 114 jobs against 110. The extra jobs change the arrival mix and load, so 3c is not strictly comparable to 3a/3b, which used `fail-s11`.
