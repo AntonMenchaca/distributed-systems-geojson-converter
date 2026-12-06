@@ -65,6 +65,13 @@ type Store interface {
 	// QueuedWork reads pool's counter: the predicted seconds of work enqueued and not yet
 	// finished. 0 if nothing was ever enqueued there. Read by backlog admission (5.2) and
 	// the backlog-work autoscaler (7.2).
+	//
+	// It counts running jobs as well as queued ones: a job's work leaves the counter only at
+	// its terminal write, not when a worker starts it. It is in est_work_s units (predicted
+	// conversion time, config/estimates.json); readers that need whole-job time apply their
+	// own factor (about 1.8x on 1-vCPU workers, Phase 4). A pool is a queue name, so under
+	// QUEUE_LAYOUT=by-size with a shared worker pool, the pool's backlog is
+	// QueuedWork("jobs-small") + QueuedWork("jobs-large").
 	QueuedWork(ctx context.Context, pool string) (float64, error)
 }
 
