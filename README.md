@@ -15,9 +15,12 @@ Merged on `main`:
 - API (Gin) with the three upload modes, by-size routing, and the scheduling policies (`QUEUE_LAYOUT`, `SCHED_POLICY`, `POOL_LAYOUT`).
 - Worker with heartbeat leases and fenced claims (`LEASE_MODE=heartbeat`), the fenced commit protocol (`COMMIT_MODE=fenced`), DLQs and permanent-error classification (`DLQ_MAX_RECEIVES`, `ERROR_CLASSIFY=gdal`), profiling mode and chaos flags.
 - The run harness (`scripts/run.sh`, samplers, collection, verification, cost rows, analysis) and the Terraform stack.
+- Memory-budget concurrency (`WORKER_CONCURRENCY=mem-budget`, `one`) and the per-pool queued-work counter that backlog admission and the autoscaler read (`jobstore.QueuedWork`).
 - Phase 1 baseline runs (`results/p1/p1-base-anton-s{11,22,33}`) and Phase 2 profiling runs (`results/p2/`), with `config/estimates.json` v1 fitted from them.
 
-Not built yet: the autoscaler (`SCALER` accepts only `fixed`), `ADMISSION`, `SHUTDOWN_MODE=drain`, `WORKER_CONCURRENCY=mem-budget`, `GDAL_PROFILE=tuned`, `SHP_LIMIT_MODE`, `INPUT_MODE=stream`, `SPLIT_K` above 1 and `SPECULATE`. Terraform rejects these values at plan, naming the step that builds them. The `p9-best` row of the report is still empty.
+Built but not merged yet: the autoscaler (`SCALER` other than `fixed`, branch `feat/7.2-autoscaler`) and `SHUTDOWN_MODE=drain` (PR #85).
+
+Not built yet: `ADMISSION`, `GDAL_PROFILE=tuned`, `SHP_LIMIT_MODE`, `INPUT_MODE=stream`, `SPLIT_K` above 1 and `SPECULATE`. Terraform rejects these values at plan, naming the step that builds them. The `p9-best` row of the report is still empty.
 
 ## Architecture
 
@@ -40,7 +43,8 @@ flowchart LR
 - The API validates a job, writes its record to DynamoDB through the `jobstore` package, and sends one message to SQS. With `QUEUE_LAYOUT=by-size` it routes by predicted work (from `config/estimates.json`) to `jobs-small` or `jobs-large`.
 - Workers receive a message, claim the job in DynamoDB, download the input from S3, run `ogr2ogr`, upload one output object, and commit. Lease, claim and commit behaviour are set by `LEASE_MODE` and `COMMIT_MODE`.
 - With `DLQ_MAX_RECEIVES` above 0, each queue gets a dead-letter queue; with `ERROR_CLASSIFY=gdal`, permanent GDAL errors mark the job `FAILED` instead of retrying.
-- The autoscaler is not in the repo yet; the dashed lines show where it will sit. <!-- TODO: confirm the queued-work counter's name and location once the autoscaler lands. -->
+- The queued-work counter is one item per queue in the jobs table (`job_id` = `queued_work#<queue>`, e.g. `queued_work#jobs-small`). The API adds a job's `est_work_s` before it sends the message; the job's terminal write (commit, or a permanent failure) takes it off in the same transaction. Read it with `jobstore.QueuedWork(ctx, queue)`; it counts running jobs as well as queued ones.
+- The autoscaler is not on `main` yet (branch `feat/7.2-autoscaler`); the dashed lines show where it sits.
 - Locally, Prometheus scrapes the API's `/metrics` and Grafana shows it. On AWS, every service logs to CloudWatch (`/ecs/<service>`) and the cluster has Container Insights on, which `run.sh` reads into `resources.csv`.
 
 ## Repo layout
@@ -57,7 +61,7 @@ flowchart LR
 | `traces/` | seeded trace CSVs used by runs | all |
 | `datasets/` | the dataset catalog `datasets.csv` (with SHA-256s) and the local catalog | Ikwo |
 | `results/` | one folder per run, `costs.csv`, figures | all |
-| `config/` | `estimates.json`: per-format work, memory and disk models | Anton |
+| `config/` | `estimates.json`: per-format work, memory and disk models, fitted by `tools/fit.py` (step 2.3) | Samuel |
 | `schemas/` | JSON schemas for the queue message and the job record | all |
 | `docs/` | `results-layout.md` and decision records (`docs/decisions/`) | all |
 | `local/`, `observability/` | Compose init scripts; Prometheus and Grafana config | Anton |
@@ -128,13 +132,15 @@ Each of us deploys the full stack in our own AWS Academy Learner Lab account and
 
 You need Terraform, the AWS CLI, Docker (with buildx, for linux/amd64 images) and bash; Terraform runs the AWS CLI and Docker through `local-exec`.
 
-1. **Credentials.** Start the lab and copy its credentials into an AWS CLI profile. `export AWS_PROFILE=<your Learner Lab profile>`, then `aws sts get-caller-identity`. The ARN must contain `assumed-role/voclabs/`. If it doesn't, stop: you're about to deploy into another account. Terraform checks this too (a precondition in `terraform/main.tf`), and `plan` fails for any other caller.
+1. **Credentials.** Start the lab and copy its credentials into an AWS CLI profile. Save them again every time you restart the lab: `run.sh` works out when the session ends from the credentials file's save time, so a stale file makes it refuse runs (or `--session-ends HH:MM` overrides it). `export AWS_PROFILE=<your Learner Lab profile>`, then `aws sts get-caller-identity`. The ARN must contain `assumed-role/voclabs/`. If it doesn't, stop: you're about to deploy into another account. Terraform checks this too (a precondition in `terraform/main.tf`), and `plan` fails for any other caller.
 2. **Check the dataset host.** Staging downloads from Microsoft every sitting, so first check it responds: `curl -sI https://minedbuildings.z5.web.core.windows.net/legacy/usbuildings-v2/DistrictofColumbia.geojson.zip | head -1` should print `200`.
-3. **Apply.** `cd terraform && terraform init && terraform apply -var prefix=gc-<anton|ikwo|samuel>` (add `-var-file=<run>.tfvars` for a run's knobs). This:
+3. **Apply.** `cd terraform && terraform init && terraform apply -var prefix=gc-<anton|ikwo|samuel>` (add `-var-file=<run>.tfvars` for a run's knobs). On macOS, if apply fails with "The specified item already exists in the keychain", the two image builds ran `docker login` at the same time; rerun with `-parallelism=1`. This:
    - builds the API and worker images for linux/amd64 and pushes them to ECR (`terraform/images.tf`); a source hash triggers a rebuild;
    - creates the run bucket with the AWS CLI, not a Terraform `aws_s3_bucket`, because the lab's SCP denies `s3:GetBucketObjectLockConfiguration`, which that resource reads (`terraform/modules/s3/main.tf`);
    - runs every task as the lab's existing `LabRole`. The stack creates no IAM resources, because Learner Lab doesn't allow it.
-4. **Stage the datasets** into the new bucket: `python tools/stage_datasets.py --bucket "$(terraform -chdir=terraform output -raw bucket)"`. It downloads the 8 states, cuts the California ladder, generates the poison and shape files, uploads them under `datasets/`, and checks every file's SHA-256 against `datasets/datasets.csv`. California needs about 7 GB of free disk. `--only dc` stages one state for a quick smoke test. <!-- TODO: the script's docstring says it "runs inside AWS"; document where (CloudShell, an EC2 instance, or a laptop) once agreed. -->
+4. **Stage the datasets** into the new bucket: `python tools/stage_datasets.py --bucket "$(terraform -chdir=terraform output -raw bucket)"`. It downloads the 8 states, cuts the California ladder, generates the poison and shape files, uploads them under `datasets/`, and checks every file's SHA-256 against `datasets/datasets.csv`. California needs about 7 GB of free disk. `--only dc` stages one state for a quick smoke test.
+
+   Run it inside AWS, not over a home connection: the downloads and uploads total several GB. We use a self-terminating EC2 instance in the lab account: t3.medium, instance profile `LabInstanceProfile`, a 30 GB root volume, and user data that runs `stage_datasets.py --bucket <bucket> --only dc,hi,vt,mt,ms,az,fl,ca`, then shuts the instance down (shutdown behavior: terminate). It takes about 20 minutes for the 8 states and the California ladder. Check the instance is gone before you destroy.
 5. **Run** experiments with `scripts/run.sh` (next section). Post the start and the teardown in `#runs`.
 6. **Destroy in the same sitting.** `terraform destroy -var prefix=gc-<anton|ikwo|samuel>`; it empties and deletes the bucket with `aws s3 rb --force`. Then check that nothing is left: `python tools/cost.py --open-stacks --prefix gc-<you>` should print `nothing running`, and `aws resourcegroupstaggingapi get-resources --tag-filters Key=Prefix,Values=gc-<you>` should list nothing. ECS tasks keep running (and billing) after the lab session ends, so never leave a stack up.
 7. **Commit the cost row.** `run.sh` appends each AWS run's row to `results/costs.csv` via `tools/cost.py`; commit it with the run folder. Work outside the stack is added by hand.
@@ -146,7 +152,7 @@ Knobs change only through Terraform variables, e.g. `-var lease_mode=fixed-12h`.
 Every result comes from `scripts/run.sh`, which writes one results folder per run. **Never hand-edit a results folder**; a rerun gets a new run name.
 
 ```sh
-python3.11 -m venv .venv
+python3 -m venv .venv
 .venv/bin/pip install -r tools/requirements.txt -r locust/requirements.txt   # once
 
 # local, against `docker compose up --build`: writes results/<run>/
@@ -202,8 +208,10 @@ Other teams can take these pieces without the rest of the service:
 
 ## Development checks
 
+Python 3.11 or newer (CI uses 3.11).
+
 ```sh
-python3.11 -m venv .venv && .venv/bin/pip install -r tools/requirements-dev.txt
+python3 -m venv .venv && .venv/bin/pip install -r tools/requirements-dev.txt
 .venv/bin/python -m pytest tools/tests
 npx --yes @redocly/cli@1.34.3 lint api.yaml
 ```
