@@ -59,6 +59,6 @@ variable "environment" {
 }
 
 variable "stop_timeout_s" {
-  description = "STOP_TIMEOUT_S knob: ECS stopTimeout for the worker container, in seconds"
+  description = "ECS stopTimeout for the worker container, in seconds; null leaves ECS's default (30 s)"
   type        = number
 }

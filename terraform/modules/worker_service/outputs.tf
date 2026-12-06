@@ -29,6 +29,16 @@ output "profile" {
   value       = lookup(var.environment, "PROFILE", "0")
 }
 
+output "stop_timeout_s" {
+  description = "ECS stopTimeout set on the worker container; null when left at ECS's default (30 s)"
+  value       = var.stop_timeout_s
+}
+
+output "stop_timeout_env" {
+  description = "STOP_TIMEOUT_S env value passed to the worker; empty when unset"
+  value       = lookup(var.environment, "STOP_TIMEOUT_S", "")
+}
+
 output "concurrency_env" {
   description = "WORKER_CONCURRENCY and the task size it budgets against (TASK_MEMORY_MB, TASK_DISK_MB)"
   value       = { for k in ["WORKER_CONCURRENCY", "TASK_MEMORY_MB", "TASK_DISK_MB"] : k => lookup(var.environment, k, "") }

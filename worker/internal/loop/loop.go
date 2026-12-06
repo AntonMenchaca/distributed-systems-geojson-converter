@@ -109,10 +109,17 @@ func (l *Loop) Run(ctx context.Context) {
 	l.drain()
 }
 
+// cancelGrace is how long drain waits for cancelled jobs to return before releasing their
+// messages. It must fit in the drain margin the worker keeps back from STOP_TIMEOUT_S.
+var cancelGrace = 2 * time.Second
+
 // drain waits up to StopTimeout for the running jobs. Those still running then are
 // cancelled, and their messages go back to the queue. A cancelled job does not commit
-// or delete (see Processor.Handle), so its message is released after it is cancelled,
-// never before.
+// or delete (see Processor.Handle). drain gives cancelled jobs up to cancelGrace to
+// return before releasing, so a job caught mid-commit has usually finished its delete
+// (the release then fails harmlessly). A job still running after cancelGrace has its
+// message released anyway and may still delete it afterwards; COMMIT_MODE=fenced makes
+// that harmless.
 func (l *Loop) drain() {
 	done := make(chan struct{})
 	go func() { l.wg.Wait(); close(done) }()
@@ -124,8 +131,13 @@ func (l *Loop) drain() {
 	case <-timer.C:
 	}
 	l.cfg.Logger.Warn("stop timeout reached; cancelling running jobs")
+	unfinished := l.snapshot()
 	l.cancelJobs()
-	for _, m := range l.snapshot() {
+	select {
+	case <-done:
+	case <-time.After(cancelGrace):
+	}
+	for _, m := range unfinished {
 		l.release(m)
 	}
 	<-done
@@ -239,11 +251,15 @@ func (l *Loop) receiveOnce(ctx context.Context) error {
 		// fixed-<n> and one: never waits, only this goroutine starts jobs and we asked for
 		// <= free. mem-budget: the message's size is known only now; if it does not fit
 		// next to the running jobs, wait here for them to release enough. If ctx ends
-		// first, the message is not started and returns after its visibility timeout.
+		// first, the message is not started: under drain it is released at once, like an
+		// unfinished job's; otherwise it returns after its visibility timeout.
 		need := l.budget.Need(msg.Body)
 		if !l.budget.TryStart(need) {
 			l.cfg.Logger.Info("waiting for budget", "message_id", msg.ID, "need_mem_mb", need.MemMB, "need_disk_mb", need.DiskMB)
 			if !l.waitForBudget(ctx, &msg, need) {
+				if l.cfg.Drain && ctx.Err() != nil {
+					l.release(msg)
+				}
 				continue
 			}
 		}
@@ -264,9 +280,9 @@ const defaultVisibilityS = 30
 // waitForBudget holds msg until need fits (mem-budget), renewing its visibility every third
 // of its window so it does not reappear and run on another task too. Each renewal moves
 // msg.ReceivedAt to when it was sent, so a heartbeat lease armed in Handle starts from a live
-// window. The message is never returned to the queue: that would bump its receive count
-// toward DLQ_MAX_RECEIVES for a healthy job. It returns false, without starting the job, if
-// ctx ends or a renewal fails (the message may already be another task's).
+// window. The message is not returned to the queue while it waits: that would bump its
+// receive count toward DLQ_MAX_RECEIVES for a healthy job. It returns false, without
+// starting the job, if ctx ends or a renewal fails (the message may already be another task's).
 func (l *Loop) waitForBudget(ctx context.Context, msg *Message, need Need) bool {
 	window := l.cfg.VisibilityTimeoutS
 	if window == 0 {
