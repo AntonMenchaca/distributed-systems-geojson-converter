@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import shutil
 import sys
 import time
@@ -56,6 +57,14 @@ SYNTHETIC = [("s1", "S1"), ("s2", "S2"), ("s3", "S3"), ("s4", "S4"), ("s5", "S5"
              ("p1", "P1"), ("p2", "P2"), ("p3", "P3"), ("p4", "P4"), ("p6", "P6")]
 SYNTHETIC_SEED = 11
 UNMEASURABLE = {"p1", "p6"}  # truncated JSON and invalid UTF-8: by design, nothing can parse them
+# H.7 "Break it" files: real-world GeoJSON from public sources, pinned to a release so the bytes
+# never change (docs/decisions/007-break-it-files.md). Downloaded as-is each sitting; IDs b<n> keep
+# them out of the T-mixed size mix (tools/gen_trace.py NOT_IN_MIX).
+BREAK_IT = [
+    ("b1", "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_0_countries.geojson"),
+    ("b2", "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_1_states_provinces.geojson"),
+    ("b3", "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_land.geojson"),
+]
 COLUMNS = ["dataset_id", "s3_key", "bytes", "features", "geometry_type", "vertex_count",
            "attribute_count", "sha256", "source"]
 RETRY_WAITS = (5, 15, 45)       # seconds before each retry of a failed download
@@ -108,6 +117,24 @@ def key_for(path: Path) -> str:
     return f"datasets/{path.name}"
 
 
+def measure_whole(path: Path) -> dict:
+    """The same counts as cut_ladder.measure, for a file that is not one feature per line
+    (third-party GeoJSON may be pretty-printed). Loads the whole file, so small files only."""
+    with path.open("r", encoding="utf-8") as f:
+        data = json.load(f)
+    feats = data.get("features") or []
+    types = {ft["geometry"]["type"] for ft in feats if ft.get("geometry")}
+    keys = set().union(*[(ft.get("properties") or {}).keys() for ft in feats]) if feats else set()
+    return {
+        "bytes": path.stat().st_size,
+        "features": len(feats),
+        "geometry_type": "|".join(sorted(types)) or "None",
+        "vertex_count": sum(cut_ladder.geometry_vertices(ft.get("geometry")) for ft in feats),
+        "attribute_count": len(keys),
+        "sha256": cut_ladder.sha256(path),
+    }
+
+
 def row_for(dataset_id: str, path: Path, source: str) -> dict:
     if dataset_id in UNMEASURABLE:
         # Only bytes and sha256: the API needs bytes, and no job on these ever succeeds, so
@@ -115,7 +142,10 @@ def row_for(dataset_id: str, path: Path, source: str) -> dict:
         counts = {"bytes": path.stat().st_size, "features": "", "geometry_type": "", "vertex_count": "",
                   "attribute_count": "", "sha256": cut_ladder.sha256(path)}
     else:
-        counts = cut_ladder.measure(path)
+        try:
+            counts = cut_ladder.measure(path)
+        except cut_ladder.LayoutError:
+            counts = measure_whole(path)
     return {"dataset_id": dataset_id, "s3_key": key_for(path), **counts, "source": source}
 
 
@@ -160,7 +190,8 @@ def ladder_source(dataset_id: str, url: str) -> str:
 
 def stage(bucket: str, workdir: Path, catalog: dict[str, dict] | None, only: set[str] | None,
           upload) -> list[dict]:
-    """Stage every state (and the ladder). With catalog=None, measure; else check sha256s."""
+    """Stage every state (and the ladder), the H.2 files and the H.7 "Break it" files. With
+    catalog=None, measure; else check sha256s."""
     rows: list[dict] = []
     workdir.mkdir(parents=True, exist_ok=True)
 
@@ -200,6 +231,12 @@ def stage(bucket: str, workdir: Path, catalog: dict[str, dict] | None, only: set
             continue
         print(f"{dataset_id}: generating {kind}", flush=True)
         handle(dataset_id, generate_synthetic(kind, workdir / f"{dataset_id}.geojson"), synthetic_source(kind))
+
+    for dataset_id, url in BREAK_IT:
+        if only and dataset_id not in only:
+            continue
+        print(f"{dataset_id}: downloading {url}", flush=True)
+        handle(dataset_id, download(url, workdir / f"{dataset_id}.geojson"), url)
     return rows
 
 

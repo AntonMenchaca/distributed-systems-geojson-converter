@@ -47,9 +47,10 @@ P2_FORMATS = ("shp", "fgdb")               # P2 converts fine to GeoPackage, so 
 FAIL_CHAOS = {"crash_at": 0.5}
 FAIL_CHAOS_SHARE = 0.05
 BURST_IDLE_S, BURST_ON_S, BURST_FACTOR = 300.0, 180.0, 5.0
-# Never in the size mix: s1-s6 shapes and p1-p6 poison (drawn separately), GeoJSONSeq copies (an
-# input-format variable for Phase 8), and ca-all (the same file as ca, which would count it twice).
-NOT_IN_MIX = re.compile(r"^[sp]\d|-seq$|-all$")
+# Never in the size mix: s1-s6 shapes, p1-p6 poison and b<n> "Break it" files (drawn separately),
+# GeoJSONSeq copies (an input-format variable for Phase 8), and ca-all (the same file as ca, which
+# would count it twice).
+NOT_IN_MIX = re.compile(r"^[spb]\d|-seq$|-all$")
 MIB = 2 ** 20
 
 

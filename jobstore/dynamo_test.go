@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -303,5 +305,176 @@ func TestTransientFailLeavesJobClaimable(t *testing.T) {
 	}
 	if got != 2 {
 		t.Fatalf("claim returned epoch %d, want 2", got)
+	}
+}
+
+// enqueueWork creates a QUEUED job with est_work_s on pool and adds it to the pool's
+// counter, the way the API does at enqueue.
+func enqueueWork(t *testing.T, s Store, id, pool string, workS float64) {
+	t.Helper()
+	ctx := context.Background()
+	j := sampleJob(id)
+	j.EstWorkS = workS
+	if err := s.Create(ctx, j); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkQueued(ctx, id, pool, t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddQueuedWork(ctx, pool, workS); err != nil {
+		t.Fatalf("AddQueuedWork(%s, %v): %v", pool, workS, err)
+	}
+}
+
+func wantQueuedWork(t *testing.T, s Store, pool string, want float64) {
+	t.Helper()
+	got, err := s.QueuedWork(context.Background(), pool)
+	if err != nil {
+		t.Fatalf("QueuedWork(%s): %v", pool, err)
+	}
+	if math.Abs(got-want) > 1e-9 {
+		t.Fatalf("QueuedWork(%s) = %v, want %v", pool, got, want)
+	}
+}
+
+// The API adds a job's est_work_s at enqueue; the terminal write subtracts it. A transient
+// failure is not terminal, so it leaves the work counted. Pools are counted separately.
+func TestQueuedWorkAddsAndSubtracts(t *testing.T) {
+	for _, mode := range []CommitMode{CommitBlind, CommitFenced} {
+		t.Run(string(mode), func(t *testing.T) {
+			s, ctx := newTestStore(t, mode), context.Background()
+			wantQueuedWork(t, s, "jobs-small", 0) // no counter item yet
+			enqueueWork(t, s, "ok", "jobs-small", 3.5)
+			enqueueWork(t, s, "bad", "jobs-small", 2.25)
+			enqueueWork(t, s, "big", "jobs-large", 40)
+			wantQueuedWork(t, s, "jobs-small", 5.75)
+			wantQueuedWork(t, s, "jobs-large", 40)
+
+			e, err := s.Claim(ctx, "ok", "task-1", t0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Commit(ctx, "ok", e, Result{OutputKey: "outputs/ok.gpkg", CommittedAt: t0}); err != nil {
+				t.Fatal(err)
+			}
+			wantQueuedWork(t, s, "jobs-small", 2.25)
+
+			e, err = s.Claim(ctx, "bad", "task-1", t0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Fail(ctx, "bad", e, "DOWNLOAD_FAILED", false); err != nil {
+				t.Fatal(err)
+			}
+			wantQueuedWork(t, s, "jobs-small", 2.25) // transient: still queued work
+			e, err = s.Claim(ctx, "bad", "task-2", t0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Fail(ctx, "bad", e, "CONVERT_FAILED", true); err != nil {
+				t.Fatal(err)
+			}
+			wantQueuedWork(t, s, "jobs-small", 0)
+			wantQueuedWork(t, s, "jobs-large", 40)
+
+			// Ikwo's admission may also adjust a pool directly.
+			if err := s.AddQueuedWork(ctx, "jobs-large", -40); err != nil {
+				t.Fatal(err)
+			}
+			wantQueuedWork(t, s, "jobs-large", 0)
+		})
+	}
+}
+
+// A job leaves the counter once, however many terminal writes it gets: a retried commit by
+// the same attempt, a stale attempt's commit (blind accepts it, fenced rejects it), a
+// permanent Fail after SUCCEEDED, or concurrent commits racing.
+func TestDuplicateCommitSubtractsOnce(t *testing.T) {
+	for _, mode := range []CommitMode{CommitBlind, CommitFenced} {
+		t.Run(string(mode), func(t *testing.T) {
+			s, ctx := newTestStore(t, mode), context.Background()
+			enqueueWork(t, s, "j1", "jobs", 7)
+			enqueueWork(t, s, "keep", "jobs", 1) // never finishes: the counter must end at 1
+			for i := 1; i <= 2; i++ {
+				if _, err := s.Claim(ctx, "j1", fmt.Sprintf("task-%d", i), t0); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := Result{OutputKey: "outputs/j1.gpkg", CommittedAt: t0}
+			if err := s.Commit(ctx, "j1", 2, r); err != nil {
+				t.Fatal(err)
+			}
+			wantQueuedWork(t, s, "jobs", 1)
+			if err := s.Commit(ctx, "j1", 2, r); err != nil { // retried commit
+				t.Fatalf("repeat commit by the live attempt: %v", err)
+			}
+			err := s.Commit(ctx, "j1", 1, r) // stale attempt
+			if mode == CommitFenced && !errors.Is(err, ErrStaleEpoch) {
+				t.Fatalf("stale fenced commit: %v, want ErrStaleEpoch", err)
+			}
+			if mode == CommitBlind && err != nil {
+				t.Fatalf("stale blind commit: %v, want success", err)
+			}
+			_ = s.Fail(ctx, "j1", 2, "CONVERT_FAILED", true) // blind accepts, fenced rejects
+			wantQueuedWork(t, s, "jobs", 1)
+			if j, err := s.Get(ctx, "j1"); err != nil || j.WorkReleasedAt.IsZero() {
+				t.Fatalf("job %+v err %v, want work_released_at set", j, err)
+			}
+
+			// Concurrent commits of one job: only one may win the subtract.
+			enqueueWork(t, s, "race", "jobs", 5)
+			e, err := s.Claim(ctx, "race", "task-1", t0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wg sync.WaitGroup
+			for i := 0; i < 8; i++ {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					if err := s.Commit(ctx, "race", e, r); err != nil {
+						t.Errorf("concurrent commit: %v", err)
+					}
+				}()
+			}
+			wg.Wait()
+			wantQueuedWork(t, s, "jobs", 1)
+		})
+	}
+}
+
+// Jobs recorded before est_work_s existed have nothing to subtract and commit as before.
+func TestCommitWithoutEstimateLeavesCounter(t *testing.T) {
+	s, ctx := newTestStore(t, CommitFenced), context.Background()
+	if err := s.AddQueuedWork(ctx, "jobs", 4); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Create(ctx, sampleJob("old")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkQueued(ctx, "old", "jobs", t0); err != nil {
+		t.Fatal(err)
+	}
+	e, err := s.Claim(ctx, "old", "task-1", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Commit(ctx, "old", e, Result{OutputKey: "outputs/old.gpkg", CommittedAt: t0}); err != nil {
+		t.Fatal(err)
+	}
+	wantQueuedWork(t, s, "jobs", 4)
+}
+
+// The counter items share the jobs table, but they are not jobs.
+func TestCounterItemIsNotAJob(t *testing.T) {
+	s, ctx := newTestStore(t, CommitBlind), context.Background()
+	if err := s.AddQueuedWork(ctx, "jobs", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(ctx, QueuedWorkKeyPrefix+"jobs"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Get(counter key) = %v, want ErrNotFound", err)
+	}
+	if err := s.AddQueuedWork(ctx, "", 1); err == nil {
+		t.Fatal("AddQueuedWork with an empty pool succeeded; want an error")
 	}
 }

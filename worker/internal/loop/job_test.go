@@ -64,6 +64,14 @@ func (f *fakeStore) Commit(_ context.Context, id string, epoch int64, r jobstore
 	return f.commitErr
 }
 
+// AddQueuedWork is recorded so a test sees it if the worker ever adjusts the counter itself:
+// the subtract belongs to the store's terminal write (Commit, permanent Fail), never to a
+// separate call that a crash or a duplicate delivery could skip or repeat.
+func (f *fakeStore) AddQueuedWork(_ context.Context, pool string, _ float64) error {
+	f.tr.add("add_queued_work:" + pool)
+	return nil
+}
+
 func (f *fakeStore) Heartbeat(context.Context, string, int64, time.Time) error { return nil }
 
 func (f *fakeStore) Fail(_ context.Context, id string, epoch int64, code string, permanent bool) error {
@@ -671,5 +679,49 @@ func TestHandlePauseLongerThanLeaseDoesNotCommit(t *testing.T) {
 		if strings.Contains(events, bad) {
 			t.Fatalf("events %s, want no upload, commit, delete, or fail", events)
 		}
+	}
+}
+
+// Step 7.1: the queued-work subtract rides on the terminal write. A success commits once, a
+// permanent failure fails once with permanent=true, and a transient failure or a duplicate
+// delivery of a finished job writes nothing terminal. The worker never touches the counter.
+func TestTerminalPathsReleaseQueuedWorkThroughStore(t *testing.T) {
+	cases := []struct {
+		name      string
+		store     func(*trace) *fakeStore
+		convErr   error
+		classify  string
+		wantTerm  string // the one terminal store call, or "" for none
+		permanent bool
+	}{
+		{"success", func(tr *trace) *fakeStore { return &fakeStore{tr: tr} }, nil, "gdal", "commit:j1", false},
+		{"permanent", func(tr *trace) *fakeStore { return &fakeStore{tr: tr} }, geojsonParseErr(), "gdal", "fail:j1:CONVERT_FAILED", true},
+		{"transient", func(tr *trace) *fakeStore { return &fakeStore{tr: tr} }, geojsonParseErr(), "off", "fail:j1:CONVERT_FAILED", false},
+		{"already-done", func(tr *trace) *fakeStore { return &fakeStore{tr: tr, claimErr: jobstore.ErrAlreadyDone} }, nil, "gdal", "", false},
+		{"already-failed", func(tr *trace) *fakeStore { return &fakeStore{tr: tr, claimErr: jobstore.ErrAlreadyFailed} }, nil, "gdal", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := &trace{}
+			store := tc.store(tr)
+			p := newProcessor(t, tr, store, tc.convErr)
+			p.ErrorClassify = tc.classify
+			p.Handle(context.Background(), Message{Body: body, ReceiptHandle: "rh"})
+			var term []string
+			for _, e := range tr.events {
+				if strings.HasPrefix(e, "commit:") || strings.HasPrefix(e, "fail:") {
+					term = append(term, e)
+				}
+				if strings.HasPrefix(e, "add_queued_work:") {
+					t.Fatalf("events %v: the worker adjusted the counter directly", tr.events)
+				}
+			}
+			if tc.wantTerm == "" && len(term) != 0 || tc.wantTerm != "" && (len(term) != 1 || term[0] != tc.wantTerm) {
+				t.Fatalf("terminal calls %v, want [%s]", term, tc.wantTerm)
+			}
+			if store.failPermanent != tc.permanent {
+				t.Fatalf("Fail permanent = %v, want %v", store.failPermanent, tc.permanent)
+			}
+		})
 	}
 }
