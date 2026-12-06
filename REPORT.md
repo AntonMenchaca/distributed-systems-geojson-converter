@@ -198,7 +198,20 @@ Turnaround, pooled over seeds 11, 22 and 33 of the `-r2` runs (161 small and 25 
 | `p4-shared-weighted-r2` | 51.5 / 23.9 / 190.6 / 309.7 | 277.2 / 296.8 | |
 | `p4-split-r2` | 39.9 / 19.3 / 171.8 / 252.8 | 346.5 / 317.1 | 2 + 2 workers |
 
-**Compare (4.4):**
+## Phase summary (4.4)
+
+Methodology: 12 runs in `gc-ikwo`: 4 configurations × seeds 11 / 22 / 33, replaying the same three traces (`traces/p4-mixed-r2-s*.csv`: 58, 51 and 77 jobs over 30 minutes, λ = 0.0367 jobs/s, ρ ≈ 0.7 on whole-job time). All runs used `config/estimates.json` v1 (`small_threshold_s` = 122.2 s, so only `fl` and `ca` jobs are large: 15% of jobs but 62% of the work), 4 workers with `WORKER_CONCURRENCY=fixed-1`, `LEASE_MODE=fixed-12h`, no chaos, and the code at `e4dbd74`. Excluded: `p4-shared-fcfs-ikwo-s11` (overloaded at the first, conversion-only rate; see the revision below) and the first `p4-shared-small-first-r2-ikwo-s22` (lost one submission; replaced by the `-retry` run). Pooled per configuration: 161 small and 25 large jobs, so large jobs get mean and median only. Chart: [`results/figures/p4-small-cdf.png`](results/figures/p4-small-cdf.png), small-job turnaround, one line per run. In the chart, lines group by seed more than by configuration: on the light seeds (s11, s22) the four policies barely differ, while on the busy s33 small-first's line is clearly furthest left, then split, then FCFS and weighted. Scheduling policy only matters once jobs actually wait.
+
+Observations: Under FCFS, the small-job median was 22.6 s but the p95 was 194 s: most small jobs finish quickly, and the slow tail is small jobs waiting behind a `ca` or `fl` job. That's the E[S²] effect: with Cs² ≈ 2.1, the few large jobs set everyone's wait. Small-first removes most of that tail (p95 129 s, −34%) with no clear cost to large jobs. Split pools isolate small jobs partly (p95 172 s), but large jobs do worst of all four (mean 347 s, +20% vs. FCFS; p95 494 s, +26%): the two small-pool workers sit idle while large jobs queue, which is the idle-capacity cost of splitting. Weighted 3:1 behaved like FCFS for small jobs. Spread between seeds is large because each trace's real load differs: s11 and s22 (58 and 51 jobs, ρ ≈ 0.6) were light, and s33 (77 jobs, ρ ≈ 0.8) was busy, with FCFS small-job means of about 30 s vs. 78.5 s.
+
+Outcome: **For 9.1, use `QUEUE_LAYOUT=by-size`, `SCHED_POLICY=small-first`, `POOL_LAYOUT=shared`.** It gives the best small-job turnaround on every measure and doesn't measurably slow large jobs on this workload. Two lessons for later phases: plan capacity on whole-job time (download + convert + package + upload was ~1.8× the v1 `work_s` on 1-vCPU workers), and set a weighted policy's small weight above the arrival ratio (85:15 ≈ 5.7:1), or it favors large jobs.
+
+Prediction versus result, one line per configuration:
+
+- **p4-shared-fcfs-r2:** predicted small ~77 s / large ~357 s (means); measured 49.5 s / 289 s. Right range, about a third high, because the light seeds pulled the pooled load below ρ = 0.7 and the processing model, fitted on the overloaded s11 run, runs a little high. The busy s33 (small mean 78.5 s) matches the prediction.
+- **p4-shared-small-first-r2:** predicted a ~32% cut in small-job mean; measured −29% (35.0 s). Predicted a small cost to large jobs (+4%); measured mean −1%, median +11%: within noise at 25 jobs.
+- **p4-shared-weighted-r2:** predicted between FCFS and small-first; measured the same as FCFS for small jobs (mean 51.5 s, p95 191 s), with the worst p99 (310 s, though that's about 2 jobs). Wrong prediction: 3:1 gives large jobs 25% of turns for 15% of arrivals, so it serves large jobs ahead of waiting small ones.
+- **p4-split-r2:** predicted small ~54 s / large ~797 s; measured 39.9 s / 347 s. Right direction (worst for large jobs), but the harm was overpredicted about 2.3×: at the predicted 87% large-pool load, M/G/2 waits are very sensitive to the service-time estimate.
 
 ## Revision before the remaining runs (Dec 3, 2026)
 
