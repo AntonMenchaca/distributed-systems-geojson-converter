@@ -160,3 +160,72 @@ Prediction versus result, one gap per run:
 - **p2-gdal-gpkg:** Slowdown is ~8×, larger than a mild increase; RSS unchanged as predicted.
 - **p2-limits:** California Shapefile succeeded; the 2 GB cap did not bind at out÷in ≈ 0.29.
 - **p2-stream:** Matched — refused at preflight; no disk/wall comparison possible.
+Prediction versus result, one gap per run: 
+
+# Phase 4 predictions (step 4.3-A)
+
+Filled before the first `p4-` run and left alone after that; **Compare** is filled at step 4.4 from `results/p4/<run>/jobs.csv`. AWS numbers only (`gc-ikwo`). Locked at: Nov 30, 2026 (this commit).
+
+**Setup for every run:** T-mixed (`traces/p4-mixed-s11.csv`, `-s22`, `-s33`: 30 minutes, ρ ≈ 0.7, λ = 0.0652 jobs/s; 113, 98 and 124 jobs), `config/estimates.json` v1 (`small_threshold_s` = 122.2 s), 4 workers, `WORKER_CONCURRENCY=fixed-1` (one job per 1-vCPU task, so the 4 tasks act as 4 servers; the same for all four configurations), `LEASE_MODE=fixed-12h`, no chaos (3.2 isn't merged).
+
+**What the mix looks like with v1:** only `fl` and `ca` jobs are large. They're 15% of jobs (mean 177 s) but 62% of the work; small jobs are 85% (mean 19 s). Overall E[S] = 42.9 s and E[S²] = 5,775 s² (Cs² = 2.1), so FCFS waits are driven by the few large jobs.
+
+## Prediction
+
+Mean queue wait (time from submitted to started), from M/G/4 (Allen–Cunneen) for the shared pool, the non-preemptive priority formula for small-first, and M/G/2 for each split pool:
+
+| Run | Small-job wait | Large-job wait | Small-job turnaround |
+| --- | --- | --- | --- |
+| `p4-shared-fcfs` (baseline) | ~24 s | ~24 s | ~43 s |
+| `p4-shared-small-first` | ~10 s | ~33 s | ~29 s |
+| `p4-shared-weighted` | between FCFS and small-first | between FCFS and small-first | between |
+| `p4-split` (2 + 2 workers) | ~11 s | ~273 s | ~31 s |
+
+**What I expect to see:** small-first gives small jobs the best turnaround at a small cost to large ones. Split pools isolate small jobs just as well, but the large pool runs at about 87% load, so large jobs wait several minutes: splitting by job *count* rather than by *work* loses the benefit of one shared pool.
+
+**What would prove this wrong:** small-first not beating FCFS for small jobs, or split pools not hurting large jobs.
+
+**Stats:** about 85–105 small jobs per run (seed 22 is the smallest trace), so small-job p99 is reported per run only where a run has at least 100 small jobs, and otherwise from the three seeds pooled. About 15–19 large jobs per run, so large jobs get medians only. The small-job turnaround CDF pools all three seeds.
+
+## Phase 4 record
+
+Turnaround, pooled over seeds 11, 22 and 33 of the `-r2` runs (161 small and 25 large jobs per configuration; `results/p4/p4-<config>-r2-ikwo-s<seed>/jobs.csv`). All four configurations ran on the code at `e4dbd74`. Charts: `results/figures/p4-<config>-r2-…png`.
+
+| Run | Small mean / p50 / p95 / p99 (s) | Large mean / p50 (s) | Notes |
+| --- | --- | --- | --- |
+| `p4-shared-fcfs-r2` | 49.5 / 22.6 / 194.2 / 236.2 | 289.0 / 281.6 | Baseline. The first run, `p4-shared-fcfs-ikwo-s11`, overloaded and is excluded (see the revision below) |
+| `p4-shared-small-first-r2` | 35.0 / 17.9 / 128.9 / 184.8 | 285.1 / 311.9 | s22 from `p4-shared-small-first-r2-retry-ikwo-s22`; the first s22 run lost one submission (`HTTP 0`) and is kept as `INCOMPLETE` |
+| `p4-shared-weighted-r2` | 51.5 / 23.9 / 190.6 / 309.7 | 277.2 / 296.8 | |
+| `p4-split-r2` | 39.9 / 19.3 / 171.8 / 252.8 | 346.5 / 317.1 | 2 + 2 workers |
+
+## Phase summary (4.4)
+
+Methodology: 12 runs in `gc-ikwo`: 4 configurations × seeds 11 / 22 / 33, replaying the same three traces (`traces/p4-mixed-r2-s*.csv`: 58, 51 and 77 jobs over 30 minutes, λ = 0.0367 jobs/s, ρ ≈ 0.7 on whole-job time). All runs used `config/estimates.json` v1 (`small_threshold_s` = 122.2 s, so only `fl` and `ca` jobs are large: 15% of jobs but 62% of the work), 4 workers with `WORKER_CONCURRENCY=fixed-1`, `LEASE_MODE=fixed-12h`, no chaos, and the code at `e4dbd74`. Excluded: `p4-shared-fcfs-ikwo-s11` (overloaded at the first, conversion-only rate; see the revision below) and the first `p4-shared-small-first-r2-ikwo-s22` (lost one submission; replaced by the `-retry` run). Pooled per configuration: 161 small and 25 large jobs, so large jobs get mean and median only. Chart: [`results/figures/p4-small-cdf.png`](results/figures/p4-small-cdf.png), small-job turnaround, one line per run. In the chart, lines group by seed more than by configuration: on the light seeds (s11, s22) the four policies barely differ, while on the busy s33 small-first's line is clearly furthest left, then split, then FCFS and weighted. Scheduling policy only matters once jobs actually wait.
+
+Observations: Under FCFS, the small-job median was 22.6 s but the p95 was 194 s: most small jobs finish quickly, and the slow tail is small jobs waiting behind a `ca` or `fl` job. That's the E[S²] effect: with Cs² ≈ 2.1, the few large jobs set everyone's wait. Small-first removes most of that tail (p95 129 s, −34%) with no clear cost to large jobs. Split pools isolate small jobs partly (p95 172 s), but large jobs do worst of all four (mean 347 s, +20% vs. FCFS; p95 494 s, +26%): the two small-pool workers sit idle while large jobs queue, which is the idle-capacity cost of splitting. Weighted 3:1 behaved like FCFS for small jobs. Spread between seeds is large because each trace's real load differs: s11 and s22 (58 and 51 jobs, ρ ≈ 0.6) were light, and s33 (77 jobs, ρ ≈ 0.8) was busy, with FCFS small-job means of about 30 s vs. 78.5 s.
+
+Outcome: **For 9.1, use `QUEUE_LAYOUT=by-size`, `SCHED_POLICY=small-first`, `POOL_LAYOUT=shared`.** It gives the best small-job turnaround on every measure and doesn't measurably slow large jobs on this workload. Two lessons for later phases: plan capacity on whole-job time (download + convert + package + upload was ~1.8× the v1 `work_s` on 1-vCPU workers), and set a weighted policy's small weight above the arrival ratio (85:15 ≈ 5.7:1), or it favors large jobs.
+
+Prediction versus result, one line per configuration:
+
+- **p4-shared-fcfs-r2:** predicted small ~77 s / large ~357 s (means); measured 49.5 s / 289 s. Right range, about a third high, because the light seeds pulled the pooled load below ρ = 0.7 and the processing model, fitted on the overloaded s11 run, runs a little high. The busy s33 (small mean 78.5 s) matches the prediction.
+- **p4-shared-small-first-r2:** predicted a ~32% cut in small-job mean; measured −29% (35.0 s). Predicted a small cost to large jobs (+4%); measured mean −1%, median +11%: within noise at 25 jobs.
+- **p4-shared-weighted-r2:** predicted between FCFS and small-first; measured the same as FCFS for small jobs (mean 51.5 s, p95 191 s), with the worst p99 (310 s, though that's about 2 jobs). Wrong prediction: 3:1 gives large jobs 25% of turns for 15% of arrivals, so it serves large jobs ahead of waiting small ones.
+- **p4-split-r2:** predicted small ~54 s / large ~797 s; measured 39.9 s / 347 s. Right direction (worst for large jobs), but the harm was overpredicted about 2.3×: at the predicted 87% large-pool load, M/G/2 waits are very sensitive to the service-time estimate.
+
+## Revision before the remaining runs (Dec 3, 2026)
+
+**Why:** the first run, `results/p4/p4-shared-fcfs-ikwo-s11/` (`INCOMPLETE`), overloaded. When the trace ended, 35 jobs were still queued, and 17 of 113 weren't finished 600 s later. Measured from its 96 finished jobs (`jobs.csv`): conversion took 1.20× the v1 prediction (1-vCPU workers vs. the 2-vCPU profiling task), and a whole job (download + convert + package + upload) took **1.80×**. `config/estimates.json` v1 predicts conversion time, so the rate above put the real load at **ρ ≈ 1.24**, not 0.7. Finding: routing by predicted conversion is fine, but capacity has to be planned on whole-job time.
+
+**What changes:** the remaining runs use λ = 0.0367 jobs/s, from processing times fitted on that run (shp 0.69 + 0.1078 × MiB; fgdb 0.11 + 0.0897 × MiB; gpkg 0.13 + 0.0976 × MiB), so ρ ≈ 0.7. New traces: `traces/p4-mixed-r2-s11.csv`, `-s22`, `-s33` (30 minutes; 58, 51 and 77 jobs). New run names: `p4-<config>-r2-ikwo-s<seed>`. Everything else is unchanged (v1 routing, 4 workers, `fixed-1`, `fixed-12h`, no chaos). The s11 run stays in the record as the overload case.
+
+**Revised prediction** (same models, with whole-job processing time: small E[S] = 34 s, large E[S] = 314 s; large jobs are still 62% of the work):
+
+| Run | Small-job turnaround | Large-job turnaround |
+| --- | --- | --- |
+| `p4-shared-fcfs-r2` | ~77 s | ~357 s |
+| `p4-shared-small-first-r2` | ~52 s | ~372 s |
+| `p4-shared-weighted-r2` | between FCFS and small-first | between |
+| `p4-split-r2` (2 + 2) | ~54 s | ~797 s (large pool ρ ≈ 0.87) |
+
+**Stats:** about 43–65 small jobs per run (about 160 across the three seeds), so small-job p99 comes from the seeds pooled; large jobs (about 8–12 per run) get medians.
