@@ -294,6 +294,8 @@ Let the harness finish, then destroy.
 
 **Record:** whether in-flight jobs on the killed task completed or were redelivered; `events.csv` has the kill; no silent half-result (folder complete or clearly `INCOMPLETE`).
 
+**Also check (PR #85 review, point 6):** search the worker logs for `scale-in protection on failed`. `ecs:UpdateTaskProtection` isn't listed for `LabRole` in decision 003; if it's denied, drain still works but protection is a no-op, and the 3.5 write-up should say so. The drain wiring is now: `stopTimeout` 120 only under `drain` (unset under `ignore`), and `STOP_TIMEOUT_S` is no longer in `terraform output knobs` (it's in the recorded task definition instead).
+
 ---
 
 ## After all cells — close 3.5
