@@ -41,6 +41,31 @@ Medians over seeds 11, 22 and 33, with the range in brackets (`tools/analyze.py`
 6. **Incorrect outputs: as predicted, on every run.** verify flagged 23–35 jobs per run, mostly `status_regression` (a later attempt after a success), plus 4–8 `mixed_attempt` (a stale upload overwrote the committed object). They appeared on every seed, not only where California jobs ran.
 7. **Healthy jobs failed: 0, as predicted.** Nothing is permanent at baseline, so the damage shows up as duplicates, latency and unfinished jobs instead.
 
+# p9-best (step 9.2-C)
+
+Fill the **Prediction** before the first `p9-best-*` run, then leave it alone. Fill the `p9-best (after)` row of the master table above and **Compare** from `results/p9/p9-best-anton-s{11,22,33}/` (`analyze.py`). AWS numbers only (`gc-anton`).
+
+Locked at: 12/06/26 11:10pm · written against main `c6e39c2`; the runs record the commit that adds this section
+
+## p9-best
+
+The same traces, account, worker budget and `--drain-s 900` as `p1-base`: T-fail (`traces/fail-s{11,22,33}.csv`; 110, 94 and 122 jobs), 4 × (1 vCPU, 4 GB, 20 GB) workers with 4 jobs each, `CHAOS_ENABLED=1`, `estimates.json` v1. The knobs are `docs/p9-best.tfvars`: `LEASE_MODE=heartbeat`, `COMMIT_MODE=fenced`, `ERROR_CLASSIFY=gdal`, `DLQ_MAX_RECEIVES=5`, `SHUTDOWN_MODE=drain`, `QUEUE_LAYOUT=by-size`, `SCHED_POLICY=small-first`, `POOL_LAYOUT=shared`, `UPLOAD_MODE=presigned` (inert on this trace). `SCALER=fixed`: p9-best is a fixed-size run. The traces keep the system at its 4-worker cap, so an autoscaler capped at 4 could not improve any column here; autoscaling is measured on its own in Phase 7.
+
+What the prediction rests on: the Phase 3 runs on `fail-s11` in `gc-samuel` (heartbeat and fenced, FCFS on one queue: 0 duplicates, small p95 500–940 s, 88–96 GB/h, 2–4 jobs unfinished), the Phase 4 result for small-first (small p95 −34% at ρ ≈ 0.7, without chaos), and the Dec 6 smoke in `gc-anton` (`p9-smoke-dlq5-anton-s11`: the second half of `fail-s11`, every DLQ at 0, no job with more than 3 attempts, two California jobs unfinished at the drain limit).
+
+**Prediction:**
+
+1. **Duplicates: 0 on every seed** (baseline 20, 33, 21). The heartbeat lease keeps a running job's message hidden, so nothing is received twice while it runs.
+2. **Incorrect outputs: none from the system.** No `status_regression` or `mixed_attempt` on any seed (baseline 23–35 per run). `verify` will still fail seed 11 on one `known_input` (P6 converts and has no expected feature count), so the column should read 1, 0, 0.
+3. **Poison jobs leave.** P1 (seeds 11 and 22) ends `FAILED` after 1 attempt, as in Phase 3 run 3c and the smoke. I expect P2 → shp and P4 → fgdb (seed 33) to end `FAILED` the same way, giving Failed = 1, 1, 2. If GDAL does not report one of them as a permanent error, it will retry until its fifth receive, go to the DLQ, and stay `RUNNING` in the job record. P6 converts.
+4. **No healthy job is lost.** Every DLQ stays at 0 for healthy jobs and "healthy jobs failed" is 0. Jobs that share a task with a `crash_at` job lose that attempt and restart after the 60 s lease (median about 40–60 s after the task stops); about a third of jobs need a second attempt and none needs more than 4.
+5. **The runs still end INCOMPLETE, on large jobs.** The traces offer 115–165 GB/h against a capacity I expect to be about 90 GB/h, and small-first serves `jobs-large` only when `jobs-small` is empty. I expect 2–6 full-California or Florida jobs per seed still queued or running when the 900 s drain ends, and nothing else unfinished. Succeeded: about 104–108 of 110, 89–93 of 94 and 113–119 of 122 (baseline 79, 87, 85).
+6. **Small-job p95: 150–450 s** on each seed (baseline 835–1335 s; Phase 3 with FCFS 500–940 s). Small jobs no longer queue behind duplicates or behind large jobs, but four jobs still share one vCPU and the crash restarts add a tail.
+7. **Large-job p95: 1,100–1,700 s, no better than baseline** (915–1,591 s), because large jobs wait for the small queue to empty. It rests on more finished large jobs than the baseline's 1–3 per run, so it is a more honest number, not a faster one.
+8. **Throughput and cost: 85–100 GB/h** (baseline 50) and **$0.005–0.006 per GB** (baseline 0.008–0.010), because no capacity goes to duplicate conversions.
+
+**What would prove this wrong:** any duplicate or `status_regression`; a healthy job in a DLQ or `FAILED`; small p95 not well below the baseline's; GB/h not well above 50.
+
 # Phase 2 predictions (step 2.2-B)
 
 Locked at: 11/23/26 11:46am · git SHA: f602c4c
