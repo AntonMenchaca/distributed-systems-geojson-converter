@@ -6,6 +6,17 @@
 #
 # Every pool starts at its worker_count, and `terraform apply` resets it there; the autoscaler
 # corrects it on its next tick. Scale-in protection and drain on SIGTERM are the worker's job.
+#
+# Scale-in assumes SHUTDOWN_MODE=drain. Lowering the desired count (here or by native target
+# tracking) lets ECS stop any unprotected task. Under drain a task holds scale-in protection
+# while a job runs, so ECS stops only idle tasks and a protected task leaves once its jobs end;
+# stopTimeout (120 s) then only bounds a task stopped some other way. Under ignore, ECS may stop
+# a busy task: its job is killed after ECS's 30 s and retried once its lease runs out. That is
+# still correct, so it is not refused (it is the comparison that shows what drain buys), but the
+# lost work counts against the scaler. scaler_drain_s is backlog-work's sizing horizon, not a
+# shutdown time.
+#
+# The vCPU the pools can reach at scaler_max is capped by fargate_vcpu_cap (variables.tf).
 
 locals {
   autoscaled = contains(["cpu", "memory", "backlog-msgs", "backlog-work"], var.scaler)
