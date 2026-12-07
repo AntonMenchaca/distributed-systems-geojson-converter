@@ -1,0 +1,11 @@
+task_id,service,last_status,started_at,stopped_at,stop_code,stopped_reason
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/609589958376441a9f22236040f9f8a6,gc-samuel-api,RUNNING,2026-12-06T19:35:23.183Z,,,
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/0f8d6121eee14c8ba4eaf7617c0ff588,gc-samuel-worker,STOPPED,2026-12-06T19:34:06.713Z,2026-12-06T19:52:24.121Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/88f8bb9e9c934c60a1d97d337e88d278,gc-samuel-worker,STOPPED,2026-12-06T19:34:05.549Z,2026-12-06T20:02:39.860Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/9b4af1e0f90246c69f9cbe2a6cbc2ac7,gc-samuel-worker,RUNNING,2026-12-06T19:34:39.363Z,,,
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/d375b96ea9154544a600a89a0e9083ed,gc-samuel-worker,RUNNING,2026-12-06T19:34:05.676Z,,,
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/b76c4ee04c634db8afc12a2922ae884a,gc-samuel-worker,STOPPED,2026-12-06T19:52:59.833Z,2026-12-06T19:57:42.242Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/992e044ede464a0e8cccf35bef7ce339,gc-samuel-worker,STOPPED,2026-12-06T19:58:27.057Z,2026-12-06T20:01:26.541Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/1cb8f6aeca1440dca42787d5795ef54b,gc-samuel-worker,STOPPED,2026-12-06T20:02:28.228Z,2026-12-06T20:05:03.569Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/b7c7a2e22dda41b684ddd01a9ca3a7c7,gc-samuel-worker,RUNNING,2026-12-06T20:03:16.476Z,,,
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/59993802ad144099b98b013129dfc3b5,gc-samuel-worker,RUNNING,2026-12-06T20:05:29.419Z,,,

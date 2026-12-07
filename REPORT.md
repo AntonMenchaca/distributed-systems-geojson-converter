@@ -160,3 +160,144 @@ Prediction versus result, one gap per run:
 - **p2-gdal-gpkg:** Slowdown is ~8×, larger than a mild increase; RSS unchanged as predicted.
 - **p2-limits:** California Shapefile succeeded; the 2 GB cap did not bind at out÷in ≈ 0.29.
 - **p2-stream:** Matched — refused at preflight; no disk/wall comparison possible.
+Prediction versus result, one gap per run: 
+
+# Phase 4 predictions (step 4.3-A)
+
+Filled before the first `p4-` run and left alone after that; **Compare** is filled at step 4.4 from `results/p4/<run>/jobs.csv`. AWS numbers only (`gc-ikwo`). Locked at: Nov 30, 2026 (this commit).
+
+**Setup for every run:** T-mixed (`traces/p4-mixed-s11.csv`, `-s22`, `-s33`: 30 minutes, ρ ≈ 0.7, λ = 0.0652 jobs/s; 113, 98 and 124 jobs), `config/estimates.json` v1 (`small_threshold_s` = 122.2 s), 4 workers, `WORKER_CONCURRENCY=fixed-1` (one job per 1-vCPU task, so the 4 tasks act as 4 servers; the same for all four configurations), `LEASE_MODE=fixed-12h`, no chaos (3.2 isn't merged).
+
+**What the mix looks like with v1:** only `fl` and `ca` jobs are large. They're 15% of jobs (mean 177 s) but 62% of the work; small jobs are 85% (mean 19 s). Overall E[S] = 42.9 s and E[S²] = 5,775 s² (Cs² = 2.1), so FCFS waits are driven by the few large jobs.
+
+## Prediction
+
+Mean queue wait (time from submitted to started), from M/G/4 (Allen–Cunneen) for the shared pool, the non-preemptive priority formula for small-first, and M/G/2 for each split pool:
+
+| Run | Small-job wait | Large-job wait | Small-job turnaround |
+| --- | --- | --- | --- |
+| `p4-shared-fcfs` (baseline) | ~24 s | ~24 s | ~43 s |
+| `p4-shared-small-first` | ~10 s | ~33 s | ~29 s |
+| `p4-shared-weighted` | between FCFS and small-first | between FCFS and small-first | between |
+| `p4-split` (2 + 2 workers) | ~11 s | ~273 s | ~31 s |
+
+**What I expect to see:** small-first gives small jobs the best turnaround at a small cost to large ones. Split pools isolate small jobs just as well, but the large pool runs at about 87% load, so large jobs wait several minutes: splitting by job *count* rather than by *work* loses the benefit of one shared pool.
+
+**What would prove this wrong:** small-first not beating FCFS for small jobs, or split pools not hurting large jobs.
+
+**Stats:** about 85–105 small jobs per run (seed 22 is the smallest trace), so small-job p99 is reported per run only where a run has at least 100 small jobs, and otherwise from the three seeds pooled. About 15–19 large jobs per run, so large jobs get medians only. The small-job turnaround CDF pools all three seeds.
+
+## Phase 4 record
+
+Turnaround, pooled over seeds 11, 22 and 33 of the `-r2` runs (161 small and 25 large jobs per configuration; `results/p4/p4-<config>-r2-ikwo-s<seed>/jobs.csv`). All four configurations ran on the code at `e4dbd74`. Charts: `results/figures/p4-<config>-r2-…png`.
+
+| Run | Small mean / p50 / p95 / p99 (s) | Large mean / p50 (s) | Notes |
+| --- | --- | --- | --- |
+| `p4-shared-fcfs-r2` | 49.5 / 22.6 / 194.2 / 236.2 | 289.0 / 281.6 | Baseline. The first run, `p4-shared-fcfs-ikwo-s11`, overloaded and is excluded (see the revision below) |
+| `p4-shared-small-first-r2` | 35.0 / 17.9 / 128.9 / 184.8 | 285.1 / 311.9 | s22 from `p4-shared-small-first-r2-retry-ikwo-s22`; the first s22 run lost one submission (`HTTP 0`) and is kept as `INCOMPLETE` |
+| `p4-shared-weighted-r2` | 51.5 / 23.9 / 190.6 / 309.7 | 277.2 / 296.8 | |
+| `p4-split-r2` | 39.9 / 19.3 / 171.8 / 252.8 | 346.5 / 317.1 | 2 + 2 workers |
+
+## Phase summary (4.4)
+
+Methodology: 12 runs in `gc-ikwo`: 4 configurations × seeds 11 / 22 / 33, replaying the same three traces (`traces/p4-mixed-r2-s*.csv`: 58, 51 and 77 jobs over 30 minutes, λ = 0.0367 jobs/s, ρ ≈ 0.7 on whole-job time). All runs used `config/estimates.json` v1 (`small_threshold_s` = 122.2 s, so only `fl` and `ca` jobs are large: 15% of jobs but 62% of the work), 4 workers with `WORKER_CONCURRENCY=fixed-1`, `LEASE_MODE=fixed-12h`, no chaos, and the code at `e4dbd74`. Excluded: `p4-shared-fcfs-ikwo-s11` (overloaded at the first, conversion-only rate; see the revision below) and the first `p4-shared-small-first-r2-ikwo-s22` (lost one submission; replaced by the `-retry` run). Pooled per configuration: 161 small and 25 large jobs, so large jobs get mean and median only. Chart: [`results/figures/p4-small-cdf.png`](results/figures/p4-small-cdf.png), small-job turnaround, one line per run. In the chart, lines group by seed more than by configuration: on the light seeds (s11, s22) the four policies barely differ, while on the busy s33 small-first's line is clearly furthest left, then split, then FCFS and weighted. Scheduling policy only matters once jobs actually wait.
+
+Observations: Under FCFS, the small-job median was 22.6 s but the p95 was 194 s: most small jobs finish quickly, and the slow tail is small jobs waiting behind a `ca` or `fl` job. That's the E[S²] effect: with Cs² ≈ 2.1, the few large jobs set everyone's wait. Small-first removes most of that tail (p95 129 s, −34%) with no clear cost to large jobs. Split pools isolate small jobs partly (p95 172 s), but large jobs do worst of all four (mean 347 s, +20% vs. FCFS; p95 494 s, +26%): the two small-pool workers sit idle while large jobs queue, which is the idle-capacity cost of splitting. Weighted 3:1 behaved like FCFS for small jobs. Spread between seeds is large because each trace's real load differs: s11 and s22 (58 and 51 jobs, ρ ≈ 0.6) were light, and s33 (77 jobs, ρ ≈ 0.8) was busy, with FCFS small-job means of about 30 s vs. 78.5 s.
+
+Outcome: **For 9.1, use `QUEUE_LAYOUT=by-size`, `SCHED_POLICY=small-first`, `POOL_LAYOUT=shared`.** It gives the best small-job turnaround on every measure and doesn't measurably slow large jobs on this workload. Two lessons for later phases: plan capacity on whole-job time (download + convert + package + upload was ~1.8× the v1 `work_s` on 1-vCPU workers), and set a weighted policy's small weight above the arrival ratio (85:15 ≈ 5.7:1), or it favors large jobs.
+
+Prediction versus result, one line per configuration:
+
+- **p4-shared-fcfs-r2:** predicted small ~77 s / large ~357 s (means); measured 49.5 s / 289 s. Right range, about a third high, because the light seeds pulled the pooled load below ρ = 0.7 and the processing model, fitted on the overloaded s11 run, runs a little high. The busy s33 (small mean 78.5 s) matches the prediction.
+- **p4-shared-small-first-r2:** predicted a ~32% cut in small-job mean; measured −29% (35.0 s). Predicted a small cost to large jobs (+4%); measured mean −1%, median +11%: within noise at 25 jobs.
+- **p4-shared-weighted-r2:** predicted between FCFS and small-first; measured the same as FCFS for small jobs (mean 51.5 s, p95 191 s), with the worst p99 (310 s, though that's about 2 jobs). Wrong prediction: 3:1 gives large jobs 25% of turns for 15% of arrivals, so it serves large jobs ahead of waiting small ones.
+- **p4-split-r2:** predicted small ~54 s / large ~797 s; measured 39.9 s / 347 s. Right direction (worst for large jobs), but the harm was overpredicted about 2.3×: at the predicted 87% large-pool load, M/G/2 waits are very sensitive to the service-time estimate.
+
+## Revision before the remaining runs (Dec 3, 2026)
+
+**Why:** the first run, `results/p4/p4-shared-fcfs-ikwo-s11/` (`INCOMPLETE`), overloaded. When the trace ended, 35 jobs were still queued, and 17 of 113 weren't finished 600 s later. Measured from its 96 finished jobs (`jobs.csv`): conversion took 1.20× the v1 prediction (1-vCPU workers vs. the 2-vCPU profiling task), and a whole job (download + convert + package + upload) took **1.80×**. `config/estimates.json` v1 predicts conversion time, so the rate above put the real load at **ρ ≈ 1.24**, not 0.7. Finding: routing by predicted conversion is fine, but capacity has to be planned on whole-job time.
+
+**What changes:** the remaining runs use λ = 0.0367 jobs/s, from processing times fitted on that run (shp 0.69 + 0.1078 × MiB; fgdb 0.11 + 0.0897 × MiB; gpkg 0.13 + 0.0976 × MiB), so ρ ≈ 0.7. New traces: `traces/p4-mixed-r2-s11.csv`, `-s22`, `-s33` (30 minutes; 58, 51 and 77 jobs). New run names: `p4-<config>-r2-ikwo-s<seed>`. Everything else is unchanged (v1 routing, 4 workers, `fixed-1`, `fixed-12h`, no chaos). The s11 run stays in the record as the overload case.
+
+**Revised prediction** (same models, with whole-job processing time: small E[S] = 34 s, large E[S] = 314 s; large jobs are still 62% of the work):
+
+| Run | Small-job turnaround | Large-job turnaround |
+| --- | --- | --- |
+| `p4-shared-fcfs-r2` | ~77 s | ~357 s |
+| `p4-shared-small-first-r2` | ~52 s | ~372 s |
+| `p4-shared-weighted-r2` | between FCFS and small-first | between |
+| `p4-split-r2` (2 + 2) | ~54 s | ~797 s (large pool ρ ≈ 0.87) |
+
+**Stats:** about 43–65 small jobs per run (about 160 across the three seeds), so small-job p99 comes from the seeds pooled; large jobs (about 8–12 per run) get medians.
+
+
+# Phase 3 runs (step 3.5-B)
+
+## 3c trace differs from 3a/3b
+
+3c (`p3-dlq-classify-samuel-s11`) replays `traces/p3-dlq-s11.csv`, not `traces/fail-s11.csv`. It is `fail-s11` plus four Break-it rows (`b1` shp at 30 s, `b2` gpkg at 180 s, `b3` fgdb at 420 s, `b1` gpkg at 900 s), so 114 jobs against 110. The extra jobs change the arrival mix and load, so 3c is not strictly comparable to 3a/3b, which used `fail-s11`.
+
+## Phase 3 record
+
+Account `gc-samuel`, seed 11, trace `fail-s11` (3c: `p3-dlq-s11`), `--drain-s 900`, `CHAOS_ENABLED=1` (except the 3d memory probe, which has chaos off). Every knob not listed is at its baseline. Folders: `results/p3/<run>/`. All six runs ended `INCOMPLETE` (time limit), as at baseline: a poison job or a large job was still running when the drain ended.
+
+| Run | Knobs changed | Jobs | Succeeded | Failed | Duplicates | Incorrect outputs | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `p3-lease-heartbeat-r2-samuel-s11` (3a) | `LEASE_MODE=heartbeat` | 110 | 107 | 0 | 0 | 0 | 3 unfinished: P1 (23 attempts, `CONVERT_FAILED`) and 2 California jobs. Replaces the first 3a run, which hit an empty bucket (`DOWNLOAD_FAILED`) |
+| `p3-commit-fenced-samuel-s11` (3b) | + `COMMIT_MODE=fenced` | 110 | 108 | 0 | 0 | 0 | 2 unfinished: P1 (17 attempts) and 1 California job |
+| `p3-dlq-classify-samuel-s11` (3c) | + `ERROR_CLASSIFY=gdal`, `DLQ_MAX_RECEIVES=3` | 114 | 110 | 2 | 0 | 0 | P1 and `b3` ended `FAILED` after 1 attempt each, instead of retrying; `b1` and `b2` converted. 2 healthy `ca-3m` jobs lost 3 attempts in a row and were most likely dead-lettered (see the 3c note and the 3.6 summary). Different trace, see above |
+| `p3-concurrency-membudget-samuel-s11` (3d) | + `WORKER_CONCURRENCY=mem-budget` | 110 | 106 | 0 | 0 | 0 | 4 unfinished: P1 (21 attempts), 2 FL, 1 California. See 3d |
+| `p3-oom-samuel-s11` (3d probe) | heartbeat + fenced, `WORKER_CONCURRENCY=fixed-4`, `TASK_SHAPE=4x0.5-1-20gb`, chaos off | 110 | 68 | 0 | 0 | 0 | 42 unfinished (25 `QUEUED` that never started, 17 `RUNNING`): 0.5 vCPU workers could not keep up with the trace. 3 FL → GeoPackage attempts killed by `signal: killed`; no task stopped. See 3d |
+| `p3-shutdown-drain-samuel-s11` (3e) | + `SHUTDOWN_MODE=drain` | 110 | 106 | 0 | 0 | 0 | 4 unfinished: P1 (19 attempts), 2 FL, 1 California. One worker task stopped mid-run. See 3e |
+
+**Incorrect outputs.** `verify.json` has no `status_regression`, `mixed_attempt` or `feature_count` failure in any run. Each run has one `known_input` failure: the P6 job converted, but `verify` has no expected feature count for `datasets/p6.geojson`, so that output is unchecked, not wrong. For comparison, `p1-base` (median of three seeds, `gc-anton`) had 21 duplicates and 25 incorrect outputs. These runs are seed 11 only, and 3a already shows 0 duplicates with `COMMIT_MODE=blind`, so heartbeat leases alone removed the duplicates here; fenced commit (3b) had nothing left to fix on this seed.
+
+**Poison jobs.** P1 stays `RUNNING` with 17–23 attempts in 3a, 3b, 3d and 3e: `ERROR_CLASSIFY=off` and `DLQ_MAX_RECEIVES=0` keep it retrying until the drain ends. Only 3c (`ERROR_CLASSIFY=gdal`, `DLQ_MAX_RECEIVES=3`) ended it. In 3a, 3b, 3d and 3e the unfinished California and FL jobs had a heartbeat within 20 s of the time limit: they were on a second or third attempt after a restart and ran out of time. In 3c the two unfinished `ca-3m` jobs (3 attempts each) last heartbeated at 20:04:28, about 11 minutes before the time limit, so no worker was running them at the end. Their three attempts each ran on a task that chaos killed (task stops at 19:57:42, 20:01:26 and 20:05:03 UTC), and `jobs-dlq` in `queues.csv` first shows messages at 20:05:38 UTC (35 s after the last stop) and peaks at 2. The likely cause is `DLQ_MAX_RECEIVES=3`: three lost receives sent each job to the DLQ, and their job records stayed `RUNNING`. This is an inference from the three attempts, the three task stops and the DLQ depth; the DLQ messages were not read. The analyzer's "healthy jobs failed" count only looks for `FAILED` or `DEAD_LETTERED` status, so it reports 0 for this run and misses these two.
+
+### 3d: child vs whole task
+
+ECS stop reasons from the run's `tasks.csv`: five worker tasks stopped, all with stop code `EssentialContainerExited` and reason "Essential container in task exited", at 20:48:31, 20:51:36, 20:54:31, 20:58:16 and 20:58:32 UTC. ECS no longer returns these tasks, so their container exit codes and container-level reasons were not kept.
+
+The `p3-concurrency-membudget-samuel-s11` run could not answer it. Whole tasks did stop, but nothing points to memory. `fail-s11` has six `crash_at 0.5` jobs, and a chaos crash exits the worker process with 137 (`worker/internal/chaos/chaos.go`), which stops the whole task the same way an OOM kill would. The five stops fall in the window where those jobs ran. Against OOM: the worker logs have no `killed` or `memory` messages, the largest attempt peaked at 1,030 MB of RSS against the 3,840 MB budget (4 GB task), and no job failed with an OOM-type error. `mem-budget` never faced memory pressure on that trace.
+
+So the question was rerun as `p3-oom-samuel-s11`: the same trace with chaos off (any task stop is then not a chaos crash), `WORKER_CONCURRENCY=fixed-4` so `mem-budget` does not hold jobs back, and workers shrunk to 0.5 vCPU and 1,024 MiB (`terraform/p3-oom-child-or-task.tfvars`).
+
+Answer: **only the child dies; the task survives.** Evidence:
+
+- Three attempts, all of `datasets/fl.geojson` to GeoPackage (jobs `d9e40621`, `465bc98c`, `3e9fb274`, one on each of three different worker tasks), failed with `gdal: ogr2ogr gpkg: signal: killed` and code `CONVERT_FAILED`, `permanent: false`, so they stay retryable. The worker process kept running and logged the failure. Times: `…88954b` at 23:29:53, `…6130a5` at 23:34:07, `…1ed895` at 23:37:27 UTC (`child-kills.log`).
+- No ECS stop reason exists for these kills, because no worker task stopped. `tasks.csv` shows all four workers `RUNNING` from before the run until it ended, with no `stopped_at`. The task poller (`scripts/poll-stopped-tasks.ps1`, which wrote `ecs-stopped-tasks.json` during the run) recorded no stopped task either.
+- The memory pattern fits the kernel OOM killer. Container Insights (`resources.csv`, one sample a minute) shows each killed task climbing toward the 1,024 MiB limit and dropping right after the kill: `…88954b` 928, 995, 1023, 1023 then 542 MB; `…6130a5` 935, 960, 987 then 672, 151 MB; `…1ed895` 866, 897, 939 then 771, 531 MB. Samples are a minute apart, so the true peaks may be higher than shown.
+
+Limits of this evidence: `signal: killed` is a SIGKILL, and the kernel's OOM message is not in the container logs, so memory is inferred from the memory samples and from the absence of any other source of a kill (chaos off, no task stop, no deployment). The runs differ in more than memory: `p3-oom-samuel-s11` also has no chaos and 0.5 vCPU, so 42 of its 110 jobs did not finish and its other numbers are not comparable with the other Phase 3 runs. With one job per task or a different dataset the kernel could pick the worker process instead; this run only shows what happens when `ogr2ogr` is the largest process.
+
+### 3e: graceful shutdown
+
+Killed worker task `…08557c` with `scripts/chaos-kill.sh` at 22:03:46 UTC, 3 min 21 s after the replay started. It had run 3 jobs, all `SUCCEEDED` and none redelivered. Two ended before the kill. The third, `bcb2801f`, was in flight, and finished 48 s after the kill, under `SHUTDOWN_MODE=drain`. ECS recorded stop code `UserInitiated`, reason `chaos-kill`, container exit 0, at 22:05:12 UTC (86 s after the kill, inside the 120 s `stopTimeout`). The kill row is in `events.csv`. No job has more than one finished attempt. The worker logs have no `scale-in protection on failed` line in the run window, so the protection call did not log a failure; this does not show that it succeeded.
+
+## Phase summary (3.6)
+
+Methodology: Phase 3 turned on one failure-handling knob at a time (3a–3e above) against the `fail-s11` trace, all in `gc-samuel` with seed 11, chaos on (6 `crash_at` jobs) and every other knob at baseline. The lease comparison puts two `LEASE_MODE` values side by side. `fixed-30s` is the three `p1-base` runs (`gc-anton`, seeds 11 / 22 / 33, `COMMIT_MODE=blind`; traces `fail-s11/22/33`). `heartbeat` (60 s lease renewed every 20 s) is 3a (`p3-lease-heartbeat-r2-samuel-s11`) and 3b (`p3-commit-fenced-samuel-s11`, which also sets `COMMIT_MODE=fenced`; that does not change when a lease expires). `fixed-12h` is not in the table or the chart because no run of it had chaos on (the Phase 4 runs that use it have none), so there are no crash recoveries or duplicates to compare. A duplicate is a job with more than one finished attempt. Recovery time is measured per lost attempt: an attempt with no outcome on a task whose `stopped_at` (from `tasks.csv`) is after the attempt started. It is the time from that `stopped_at` to the job's next attempt starting. If the next attempt had already started, a copy was running and nothing waited, so the attempt counts as "covered". If there is no later attempt, it counts as "not restarted". Computed by `tools/p3_lease_chart.py` from each run's `jobs.csv`, `attempts.csv` and `tasks.csv`. Chart: [`results/figures/p3-lease-duplicates-recovery.png`](results/figures/p3-lease-duplicates-recovery.png), duplicates per run on the left and restart delay per lost attempt on the right.
+
+| Lease mode | Runs | Duplicates per run | Lost attempts | Covered by a running copy | Restarted after a delay | Delay min / median / max (s) | Not restarted |
+|---|---|---|---|---|---|---|---|
+| fixed-30s | 3 | 20, 33, 21 | 32 | 11 | 13 | 8 / 61 / 498 | 8 |
+| heartbeat | 2 | 0, 0 | 42 | 0 | 42 | 14 / 40 / 180 | 0 |
+Observations:
+
+- **Lease.** `fixed-30s` converted 20, 33 and 21 jobs more than once. All five `heartbeat` runs (3a–3e) and the 3d probe had 0 duplicates, and 0 incorrect outputs against a median of 25 at baseline. On the one trace both modes share (`fail-s11`), that is 20 duplicates against 0.
+- **Recovery.** With `heartbeat`, all 42 lost attempts were restarted, after a median of 40 s (14–180 s), and none was covered by a running copy. With `fixed-30s`, 13 of 32 lost attempts were restarted after a median of 61 s (8–498 s). 11 more were already covered by a duplicate that was running, and 8 had not restarted when the run ended. So `fixed-30s` recovers faster only where it duplicates work, and the duplicates are what cost it the incorrect outputs; `heartbeat` restarts every lost job after a delay and keeps one copy running.
+- **Commit mode.** 3a (blind) and 3b (fenced) both had 0 duplicates and 0 incorrect outputs. `fail-s11` has crashes only (no `pause_s` or `slow` rows), so a stale worker never kept writing after a retry took over, and these runs cannot show what fenced commit protects against.
+- **Poison jobs and the DLQ.** `ERROR_CLASSIFY=gdal` ended P1 and `b3` (permanent `CONVERT_FAILED`) as `FAILED` after 1 attempt each, where `ERROR_CLASSIFY=off` kept P1 retrying for 17–23 attempts in 3a, 3b, 3d and 3e. But 3c also lost 2 healthy `ca-3m` jobs: with `DLQ_MAX_RECEIVES=3`, three crash-killed attempts in a row were enough to dead-letter them (see the 3c note under the Phase 3 record). A chaos-killed task is not a bad job, and a receive count of 3 cannot tell the two apart.
+- **Shutdown.** In 3e one worker task was stopped mid-run. Its in-flight job finished 48 s after the kill with `SHUTDOWN_MODE=drain`, the container exited 0 within the 120 s `stopTimeout`, and no job was redelivered or duplicated. There was no `ignore` run to compare. With `ignore` the task would get ECS's default 30 s stop timeout, shorter than the 48 s this job needed, so I expect it would have been killed mid-conversion and redelivered; that was not measured.
+- **Memory (3d).** Not one of the four knobs below. When memory ran out, only the `ogr2ogr` child was killed (`signal: killed`) and the job retried; no task stopped.
+
+Outcome: **For 9.1, use `LEASE_MODE=heartbeat`, `COMMIT_MODE=fenced`, `DLQ_MAX_RECEIVES=5` and `SHUTDOWN_MODE=drain`, with `ERROR_CLASSIFY=gdal`.** How well each is supported:
+
+- `LEASE_MODE=heartbeat`: strongly. It removed every duplicate and incorrect output, and it restarted every lost job.
+- `COMMIT_MODE=fenced`: by design, not by these runs. 3b shows no cost, but no run here puts a stale worker in a position where blind and fenced differ. It is the safer choice if a lease ever does expire on a live worker.
+- `DLQ_MAX_RECEIVES=5`: **untested**. `3` dead-lettered two healthy jobs in 3c, so the value has to go up, but no run used `5`. It is an estimate: with `ERROR_CLASSIFY=gdal` handling permanent errors, the DLQ only has to catch jobs that crash their task, and the 3c jobs were killed three times in a row on a trace with 6 crash jobs. Check it with one run with chaos on before relying on it.
+- `SHUTDOWN_MODE=drain`: one run, one task, no `ignore` comparison. The in-flight job completed and nothing was redelivered, which is the result `drain` is for.
+
+Prediction versus result: none. Phase 3 was run without written predictions, so there is nothing to compare against, and the Outcome above is read off the measurements rather than tested against an earlier claim.
+
+Limits: The lease comparison is partly confounded: `fixed-30s` comes from `gc-anton` with three seeds and `heartbeat` from `gc-samuel` with one, and only seed 11 is on the same trace. The number of lost attempts depends on how many healthy jobs shared a task with a crash job, so the lost-attempt counts differ for that reason alone. Recovery time is measured from ECS's `stopped_at`, which can come after the crash itself, so the delays may understate the time since the crash, and a retry also waits for a free worker slot. With 2 `heartbeat` runs on one seed the median and range are indicative only. The DLQ reading of 3c comes from the attempt count, the task stops and the DLQ depth; the DLQ messages were not read. All six Phase 3 runs ended `INCOMPLETE` at the time limit, so unfinished jobs are not counted as lost attempts unless they were on a stopped task.

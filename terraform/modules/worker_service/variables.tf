@@ -57,3 +57,8 @@ variable "environment" {
   description = "Worker env: wiring plus env knobs"
   type        = map(string)
 }
+
+variable "stop_timeout_s" {
+  description = "ECS stopTimeout for the worker container, in seconds; null leaves ECS's default (30 s)"
+  type        = number
+}

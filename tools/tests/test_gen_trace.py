@@ -48,7 +48,7 @@ MIB = 2 ** 20
 # With EST and a 300 s large threshold: 10/50 MiB are small, 500/1000 MiB medium, 4000 MiB large,
 # whatever the format.
 SIZED = {"tiny": 10, "small": 50, "mid": 500, "big": 1000, "huge": 4000}
-EXTRA = ["s1", "p1", "p2", "p3", "p4", "p6", "ca-all", "ca-1m-seq"]
+EXTRA = ["s1", "p1", "p2", "p3", "p4", "p6", "b1", "ca-all", "ca-1m-seq"]
 
 
 def sized_catalog(tmp_path, sizes=SIZED, extra=EXTRA):

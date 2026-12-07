@@ -75,6 +75,10 @@ locals {
   worker_task_cpu          = var.profiling ? 2048 : var.worker_cpu
   worker_task_memory       = var.profiling ? 8192 : var.worker_memory
   worker_task_ephemeral_gb = var.worker_ephemeral_gb
+
+  # Under SHUTDOWN_MODE=ignore, stopTimeout stays unset (ECS's 30 s) so the baseline matches
+  # p1-base; under drain it defaults to 120. An explicit stop_timeout_s applies in either mode.
+  stop_timeout_s = var.stop_timeout_s != null ? var.stop_timeout_s : (var.shutdown_mode == "drain" ? 120 : null)
 }
 
 module "network" {
@@ -199,6 +203,7 @@ module "worker" {
   cpu                  = local.worker_task_cpu
   memory               = local.worker_task_memory
   ephemeral_storage_gb = local.worker_task_ephemeral_gb
+  stop_timeout_s       = local.stop_timeout_s
 
   environment = merge(local.wiring, {
     WORKER_CONCURRENCY = var.worker_concurrency
@@ -213,5 +218,8 @@ module "worker" {
     WORK_DIR           = "/tmp/jobs"
     # Not a knob. 0 leaves crash_at / pause_s / slow on a trace inert. T-fail sets 1.
     CHAOS_ENABLED = var.chaos_enabled
-  }, var.profiling ? { PROFILE = "1" } : {})
+    # Wiring from TASK_SHAPE: the task's size in MiB, which WORKER_CONCURRENCY=mem-budget fills.
+    TASK_MEMORY_MB = tostring(local.worker_task_memory)
+    TASK_DISK_MB   = tostring(local.worker_task_ephemeral_gb * 1024)
+  }, var.profiling ? { PROFILE = "1" } : {}, local.stop_timeout_s == null ? {} : { STOP_TIMEOUT_S = tostring(local.stop_timeout_s) })
 }

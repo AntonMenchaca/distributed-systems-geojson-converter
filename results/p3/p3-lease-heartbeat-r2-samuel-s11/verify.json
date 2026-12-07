@@ -1,0 +1,24 @@
+{
+  "version": "v0",
+  "passed": false,
+  "complete": false,
+  "unfinished": [
+    "a30cd68f-3b33-41c2-8d1d-212cd4cd78fd",
+    "a28e1f57-bd97-40c2-8f89-d0be84e64e03",
+    "c54a52f0-2ba4-4614-a397-205763ccfc7e"
+  ],
+  "jobs": 110,
+  "checked": 107,
+  "status_counts": {
+    "SUCCEEDED": 107,
+    "RUNNING": 3
+  },
+  "failures": [
+    {
+      "job_id": "0e422fa1-8925-4b95-82b6-756f7d7b4782",
+      "check": "known_input",
+      "input_key": "datasets/p6.geojson"
+    }
+  ],
+  "run_id": "p3-lease-heartbeat-r2-samuel-s11"
+}

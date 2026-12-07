@@ -80,6 +80,10 @@ services:
     environment:
       <<: *aws-local
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-fixed-4}
+      # The task size mem-budget fills (wiring, not knobs). Defaults: the baseline 4x1-4 task,
+      # 4 GB and 20 GB. Compose does not enforce them; on AWS Terraform sets them from TASK_SHAPE.
+      TASK_MEMORY_MB: ${TASK_MEMORY_MB:-4096}
+      TASK_DISK_MB: ${TASK_DISK_MB:-20480}
       # by-size needs SCHED_POLICY=small-first or weighted-3:1 here (one shared local worker)
       QUEUE_LAYOUT: ${QUEUE_LAYOUT:-single}
       SCHED_POLICY: ${SCHED_POLICY:-fcfs}

@@ -25,4 +25,7 @@ RUN ./gdal.test -test.v -test.count=1
 
 FROM ${GDAL_IMAGE}
 COPY --from=build /out/worker /usr/local/bin/worker
+# WORKER_CONCURRENCY=mem-budget reads the disk model here (ESTIMATES_PATH default).
+WORKDIR /app
+COPY config/estimates.json ./config/estimates.json
 CMD ["worker"]

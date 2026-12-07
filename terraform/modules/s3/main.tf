@@ -14,7 +14,8 @@ resource "terraform_data" "bucket" {
 
   # head-bucket first, so re-running apply adopts a bucket an earlier failed apply created.
   provisioner "local-exec" {
-    command = <<-EOT
+    interpreter = ["bash", "-c"]
+    command     = <<-EOT
       set -e
       if ! aws s3api head-bucket --bucket "$BUCKET" >/dev/null 2>&1; then
         if [ "$AWS_REGION" = us-east-1 ]; then
@@ -34,8 +35,9 @@ resource "terraform_data" "bucket" {
 
   # Empties and deletes the bucket, as force_destroy would, so `terraform destroy` finishes in one sitting.
   provisioner "local-exec" {
-    when    = destroy
-    command = "aws s3 rb \"s3://$BUCKET\" --force"
+    when        = destroy
+    interpreter = ["bash", "-c"]
+    command     = "aws s3 rb \"s3://$BUCKET\" --force"
     environment = {
       BUCKET     = self.input.name
       AWS_REGION = self.input.region
