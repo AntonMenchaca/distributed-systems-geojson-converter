@@ -1,0 +1,6 @@
+task_id,service,last_status,started_at,stopped_at,stop_code,stopped_reason
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/609589958376441a9f22236040f9f8a6,gc-samuel-api,RUNNING,2026-12-06T19:35:23.183Z,,,
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/449fa34240fb4f8ca1cc4801758b9f25,gc-samuel-worker,RUNNING,2026-12-06T23:03:56.378Z,,,
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/631257ac60eb43ad8b4e936f5988954b,gc-samuel-worker,RUNNING,2026-12-06T23:03:36.206Z,,,
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/90c89a064da24ac38f09b0332a6130a5,gc-samuel-worker,RUNNING,2026-12-06T23:03:33.531Z,,,
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/e166a499791f4b17b26dcd749b1ed895,gc-samuel-worker,RUNNING,2026-12-06T23:03:36.894Z,,,

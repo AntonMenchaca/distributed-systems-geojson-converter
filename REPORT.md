@@ -236,3 +236,40 @@ Prediction versus result, one line per configuration:
 ## 3c trace differs from 3a/3b
 
 3c (`p3-dlq-classify-samuel-s11`) replays `traces/p3-dlq-s11.csv`, not `traces/fail-s11.csv`. It is `fail-s11` plus four Break-it rows (`b1` shp at 30 s, `b2` gpkg at 180 s, `b3` fgdb at 420 s, `b1` gpkg at 900 s), so 114 jobs against 110. The extra jobs change the arrival mix and load, so 3c is not strictly comparable to 3a/3b, which used `fail-s11`.
+
+## Phase 3 record
+
+Account `gc-samuel`, seed 11, trace `fail-s11` (3c: `p3-dlq-s11`), `--drain-s 900`, `CHAOS_ENABLED=1` (except the 3d memory probe, which has chaos off). Every knob not listed is at its baseline. Folders: `results/p3/<run>/`. All six runs ended `INCOMPLETE` (time limit), as at baseline: a poison job or a large job was still running when the drain ended.
+
+| Run | Knobs changed | Jobs | Succeeded | Failed | Duplicates | Incorrect outputs | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `p3-lease-heartbeat-r2-samuel-s11` (3a) | `LEASE_MODE=heartbeat` | 110 | 107 | 0 | 0 | 0 | 3 unfinished: P1 (23 attempts, `CONVERT_FAILED`) and 2 California jobs. Replaces the first 3a run, which hit an empty bucket (`DOWNLOAD_FAILED`) |
+| `p3-commit-fenced-samuel-s11` (3b) | + `COMMIT_MODE=fenced` | 110 | 108 | 0 | 0 | 0 | 2 unfinished: P1 (17 attempts) and 1 California job |
+| `p3-dlq-classify-samuel-s11` (3c) | + `ERROR_CLASSIFY=gdal`, `DLQ_MAX_RECEIVES=3` | 114 | 110 | 2 | 0 | 0 | P1 and `b3` ended `FAILED` after 1 attempt each, instead of retrying; `b1` and `b2` converted. 2 `ca-3m` jobs unfinished (3 attempts each). Different trace, see above |
+| `p3-concurrency-membudget-samuel-s11` (3d) | + `WORKER_CONCURRENCY=mem-budget` | 110 | 106 | 0 | 0 | 0 | 4 unfinished: P1 (21 attempts), 2 FL, 1 California. See 3d |
+| `p3-oom-samuel-s11` (3d probe) | heartbeat + fenced, `WORKER_CONCURRENCY=fixed-4`, `TASK_SHAPE=4x0.5-1-20gb`, chaos off | 110 | 68 | 0 | 0 | 0 | 42 unfinished (25 `QUEUED` that never started, 17 `RUNNING`): 0.5 vCPU workers could not keep up with the trace. 3 FL → GeoPackage attempts killed by `signal: killed`; no task stopped. See 3d |
+| `p3-shutdown-drain-samuel-s11` (3e) | + `SHUTDOWN_MODE=drain` | 110 | 106 | 0 | 0 | 0 | 4 unfinished: P1 (19 attempts), 2 FL, 1 California. One worker task stopped mid-run. See 3e |
+
+**Incorrect outputs.** `verify.json` has no `status_regression`, `mixed_attempt` or `feature_count` failure in any run. Each run has one `known_input` failure: the P6 job converted, but `verify` has no expected feature count for `datasets/p6.geojson`, so that output is unchecked, not wrong. For comparison, `p1-base` (median of three seeds, `gc-anton`) had 21 duplicates and 25 incorrect outputs. These runs are seed 11 only, and 3a already shows 0 duplicates with `COMMIT_MODE=blind`, so heartbeat leases alone removed the duplicates here; fenced commit (3b) had nothing left to fix on this seed.
+
+**Poison jobs.** P1 stays `RUNNING` with 17–23 attempts in 3a, 3b, 3d and 3e: `ERROR_CLASSIFY=off` and `DLQ_MAX_RECEIVES=0` keep it retrying until the drain ends. Only 3c (`ERROR_CLASSIFY=gdal`, `DLQ_MAX_RECEIVES=3`) ended it. In 3a, 3b, 3d and 3e the unfinished California and FL jobs had a heartbeat within 20 s of the time limit: they were on a second or third attempt after a restart and ran out of time. In 3c the two unfinished `ca-3m` jobs (3 attempts each) last heartbeated at 20:04:28, about 11 minutes before the time limit, so no worker was running them at the end; why was not investigated.
+
+### 3d: child vs whole task
+
+ECS stop reasons from the run's `tasks.csv`: five worker tasks stopped, all with stop code `EssentialContainerExited` and reason "Essential container in task exited", at 20:48:31, 20:51:36, 20:54:31, 20:58:16 and 20:58:32 UTC. ECS no longer returns these tasks, so their container exit codes and container-level reasons were not kept.
+
+The `p3-concurrency-membudget-samuel-s11` run could not answer it. Whole tasks did stop, but nothing points to memory. `fail-s11` has six `crash_at 0.5` jobs, and a chaos crash exits the worker process with 137 (`worker/internal/chaos/chaos.go`), which stops the whole task the same way an OOM kill would. The five stops fall in the window where those jobs ran. Against OOM: the worker logs have no `killed` or `memory` messages, the largest attempt peaked at 1,030 MB of RSS against the 3,840 MB budget (4 GB task), and no job failed with an OOM-type error. `mem-budget` never faced memory pressure on that trace.
+
+So the question was rerun as `p3-oom-samuel-s11`: the same trace with chaos off (any task stop is then not a chaos crash), `WORKER_CONCURRENCY=fixed-4` so `mem-budget` does not hold jobs back, and workers shrunk to 0.5 vCPU and 1,024 MiB (`terraform/p3-oom-child-or-task.tfvars`).
+
+Answer: **only the child dies; the task survives.** Evidence:
+
+- Three attempts, all of `datasets/fl.geojson` to GeoPackage (jobs `d9e40621`, `465bc98c`, `3e9fb274`, one on each of three different worker tasks), failed with `gdal: ogr2ogr gpkg: signal: killed` and code `CONVERT_FAILED`, `permanent: false`, so they stay retryable. The worker process kept running and logged the failure. Times: `…88954b` at 23:29:53, `…6130a5` at 23:34:07, `…1ed895` at 23:37:27 UTC (`child-kills.log`).
+- No ECS stop reason exists for these kills, because no worker task stopped. `tasks.csv` shows all four workers `RUNNING` from before the run until it ended, with no `stopped_at`. The task poller (`scripts/poll-stopped-tasks.ps1`, which wrote `ecs-stopped-tasks.json` during the run) recorded no stopped task either.
+- The memory pattern fits the kernel OOM killer. Container Insights (`resources.csv`, one sample a minute) shows each killed task climbing toward the 1,024 MiB limit and dropping right after the kill: `…88954b` 928, 995, 1023, 1023 then 542 MB; `…6130a5` 935, 960, 987 then 672, 151 MB; `…1ed895` 866, 897, 939 then 771, 531 MB. Samples are a minute apart, so the true peaks may be higher than shown.
+
+Limits of this evidence: `signal: killed` is a SIGKILL, and the kernel's OOM message is not in the container logs, so memory is inferred from the memory samples and from the absence of any other source of a kill (chaos off, no task stop, no deployment). The runs differ in more than memory: `p3-oom-samuel-s11` also has no chaos and 0.5 vCPU, so 42 of its 110 jobs did not finish and its other numbers are not comparable with the other Phase 3 runs. With one job per task or a different dataset the kernel could pick the worker process instead; this run only shows what happens when `ogr2ogr` is the largest process.
+
+### 3e: graceful shutdown
+
+Killed worker task `…08557c` with `scripts/chaos-kill.sh` at 22:03:46 UTC, 3 min 21 s after the replay started. It had run 3 jobs, all `SUCCEEDED` and none redelivered. Two ended before the kill. The third, `bcb2801f`, was in flight, and finished 48 s after the kill, under `SHUTDOWN_MODE=drain`. ECS recorded stop code `UserInitiated`, reason `chaos-kill`, container exit 0, at 22:05:12 UTC (86 s after the kill, inside the 120 s `stopTimeout`). The kill row is in `events.csv`. No job has more than one finished attempt. The worker logs have no `scale-in protection on failed` line in the run window, so the protection call did not log a failure; this does not show that it succeeded.
