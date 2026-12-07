@@ -86,7 +86,7 @@ func loadConfig(getenv func(string) string) (config, error) {
 	if cfg.Limits.Min, err = whole("SCALER_MIN", "1"); err != nil {
 		return config{}, err
 	}
-	if cfg.Limits.Max, err = whole("SCALER_MAX", "12"); err != nil {
+	if cfg.Limits.Max, err = whole("SCALER_MAX", "4"); err != nil {
 		return config{}, err
 	}
 	if cfg.Limits.Target, err = num("SCALER_TARGET", strconv.FormatFloat(scale.DefaultTarget(cfg.Mode), 'f', -1, 64)); err != nil {

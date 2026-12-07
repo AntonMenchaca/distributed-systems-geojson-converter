@@ -243,12 +243,27 @@ variable "scaler_min" {
 }
 
 variable "scaler_max" {
-  description = "SCALER: most tasks per worker pool (team spec: 12 tasks of 0.5 vCPU for the small pool)"
+  description = "SCALER: most tasks per worker pool. The pools' tasks at this count, plus the API and the 0.25 vCPU autoscaler, must fit in fargate_vcpu_cap. Default 4: p1-base's 4 x 1 vCPU, the most shown to run in the lab (docs/decisions/003-learner-lab-limits.md). p9-best sets 4 with 1 vCPU tasks in its tfvars, so it never uses more than the baseline it is compared with."
   type        = number
-  default     = 12
+  default     = 4
   validation {
     condition     = var.scaler_max >= var.scaler_min && floor(var.scaler_max) == var.scaler_max
     error_message = "scaler_max: a whole number >= scaler_min."
+  }
+  validation {
+    # Only a scaler that changes counts can exceed the cap; fixed ignores scaler_max.
+    condition     = var.scaler == "fixed" || (var.pool_layout == "split" ? 2 : 1) * var.scaler_max * var.worker_cpu / 1024 + var.api_count * var.api_cpu / 1024 + (var.scaler == "native" ? 0 : 0.25) <= var.fargate_vcpu_cap
+    error_message = "scaler_max: ${var.pool_layout == "split" ? 2 : 1} pool(s) x ${var.scaler_max} tasks x ${var.worker_cpu / 1024} vCPU, plus the API (${var.api_count * var.api_cpu / 1024} vCPU)${var.scaler == "native" ? "" : " and the autoscaler (0.25 vCPU)"}, is more than fargate_vcpu_cap (${var.fargate_vcpu_cap} vCPU)."
+  }
+}
+
+variable "fargate_vcpu_cap" {
+  description = "Wiring, not a knob: the most Fargate vCPU a stack may reach when SCALER scales (workers at scaler_max, API, autoscaler). The lab role cannot read the Fargate quota; 4.5 vCPU (4 x 1 vCPU workers and the API) is the most shown to run (docs/decisions/003-learner-lab-limits.md, check 1). 5 leaves room for the autoscaler beside that. Raise it only after a short run shows that many tasks starting."
+  type        = number
+  default     = 5
+  validation {
+    condition     = var.fargate_vcpu_cap > 0
+    error_message = "fargate_vcpu_cap: a number of vCPU > 0."
   }
 }
 

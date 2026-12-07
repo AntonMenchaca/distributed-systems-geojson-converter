@@ -43,7 +43,7 @@ run "backlog_work_plans_one_autoscaler" {
     error_message = "backlog-work: autoscaler ${length(module.autoscaler)}, pools ${local.scaler_pools}"
   }
   assert {
-    condition     = output.knobs["SCALER"] == "backlog-work" && output.knobs["SCALER_TARGET"] == "1" && output.knobs["SCALER_MAX"] == "12" && output.knobs["SCALER_MIN"] == "1" && output.knobs["SCALER_DRAIN_S"] == "300"
+    condition     = output.knobs["SCALER"] == "backlog-work" && output.knobs["SCALER_TARGET"] == "1" && output.knobs["SCALER_MAX"] == "4" && output.knobs["SCALER_MIN"] == "1" && output.knobs["SCALER_DRAIN_S"] == "300"
     error_message = "recorded scaler settings: ${jsonencode(output.knobs)}"
   }
 }
@@ -54,6 +54,7 @@ run "split_pools_are_scaled_on_their_own_queues" {
     scaler       = "backlog-msgs"
     queue_layout = "by-size"
     pool_layout  = "split"
+    scaler_max   = 2 # per pool: 2 x 2 x 1 vCPU + 0.75 fits the 5 vCPU cap
   }
   assert {
     condition     = local.scaler_pools == "worker-large:gc-anton-worker-large:jobs-large,worker-small:gc-anton-worker-small:jobs-small" && output.knobs["SCALER_TARGET"] == "4"
@@ -80,6 +81,7 @@ run "native_plans_target_tracking_and_no_autoscaler" {
   variables {
     scaler          = "native"
     scaler_max      = 8
+    worker_cpu      = 512 # 8 x 0.5 vCPU + the 0.5 vCPU API fits the 5 vCPU cap
     scaler_cooldown = "out=60,in=180,band=0.1"
   }
   assert {
@@ -110,3 +112,4 @@ run "max_below_min_is_refused" {
   }
   expect_failures = [var.scaler_max]
 }
+
