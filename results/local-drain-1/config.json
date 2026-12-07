@@ -1,0 +1,27 @@
+{
+  "run_id": "local-drain-1",
+  "phase": "local",
+  "owner": null,
+  "account_prefix": "local",
+  "git_sha": "85578db38698aaafbda9c59836230f3c998db59d",
+  "gdal_version": "3.13.3",
+  "trace_file": "traces/local-pause-s90.csv",
+  "seed": null,
+  "knobs": {
+    "COMMIT_MODE": "blind",
+    "ERROR_CLASSIFY": "off",
+    "GDAL_PROFILE": "defaults",
+    "LEASE_MODE": "fixed-30s",
+    "QUEUE_LAYOUT": "single",
+    "SCHED_POLICY": "fcfs",
+    "SHUTDOWN_MODE": "drain",
+    "UPLOAD_MODE": "proxy-buffer",
+    "WORKER_CONCURRENCY": "fixed-4"
+  },
+  "task_defs": {
+    "api": "sha256:4623fc6487f2d1d3240a6cba7975d1c35ff5aabf66bed0bd6d028489cfbddb6e",
+    "worker": "sha256:bdb73ff4d1dcfc39bdff180bb2a1d9f8eb25b1c9fd229088183a47c504d8c210"
+  },
+  "started_at": "2026-12-05T20:54:08.263Z",
+  "estimates_version": "v1"
+}

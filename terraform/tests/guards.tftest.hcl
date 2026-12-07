@@ -30,6 +30,11 @@ run "learner_lab_session_plans" {
     condition     = module.worker["worker"].task_count == 4 && module.worker["worker"].cpu == 1024 && module.worker["worker"].memory == 4096 && module.worker["worker"].ephemeral_storage_gb == 20 && module.worker["worker"].profile == "0"
     error_message = "baseline worker is not 4 x (1 vCPU, 4 GB, 20 GB) with PROFILE off"
   }
+  # SHUTDOWN_MODE=ignore leaves stopTimeout at ECS's 30 s, as p1-base ran.
+  assert {
+    condition     = module.worker["worker"].stop_timeout_s == null && module.worker["worker"].stop_timeout_env == ""
+    error_message = "baseline worker sets stopTimeout ${jsonencode(module.worker["worker"].stop_timeout_s)}, STOP_TIMEOUT_S=${module.worker["worker"].stop_timeout_env}; want both unset"
+  }
 }
 
 # TASK_SHAPE reaches the worker as TASK_MEMORY_MB / TASK_DISK_MB, so mem-budget
@@ -92,7 +97,7 @@ run "non_learner_lab_caller_is_refused" {
   expect_failures = [data.aws_iam_role.lab_role]
 }
 
-run "unbuilt_knob_value_is_refused" {
+run "drain_shutdown_plans" {
   command = plan
   variables {
     shutdown_mode = "drain"
@@ -101,7 +106,54 @@ run "unbuilt_knob_value_is_refused" {
     target = data.aws_caller_identity.current
     values = { account_id = "123456789012", arn = "arn:aws:sts::123456789012:assumed-role/voclabs/user1234567=Student" }
   }
-  expect_failures = [var.shutdown_mode]
+  assert {
+    condition     = output.knobs["SHUTDOWN_MODE"] == "drain"
+    error_message = "SHUTDOWN_MODE=drain should plan after 3.4-B: ${jsonencode(output.knobs)}"
+  }
+  assert {
+    condition     = module.worker["worker"].stop_timeout_s == 120 && module.worker["worker"].stop_timeout_env == "120"
+    error_message = "drain worker sets stopTimeout ${jsonencode(module.worker["worker"].stop_timeout_s)}, STOP_TIMEOUT_S=${module.worker["worker"].stop_timeout_env}; want 120"
+  }
+}
+
+run "explicit_stop_timeout_overrides_drain_default" {
+  command = plan
+  variables {
+    shutdown_mode  = "drain"
+    stop_timeout_s = 60
+  }
+  override_data {
+    target = data.aws_caller_identity.current
+    values = { account_id = "123456789012", arn = "arn:aws:sts::123456789012:assumed-role/voclabs/user1234567=Student" }
+  }
+  assert {
+    condition     = module.worker["worker"].stop_timeout_s == 60 && module.worker["worker"].stop_timeout_env == "60"
+    error_message = "worker sets stopTimeout ${jsonencode(module.worker["worker"].stop_timeout_s)}, STOP_TIMEOUT_S=${module.worker["worker"].stop_timeout_env}; want 60"
+  }
+}
+
+run "stop_timeout_out_of_range_is_refused" {
+  command = plan
+  variables {
+    stop_timeout_s = 10
+  }
+  override_data {
+    target = data.aws_caller_identity.current
+    values = { account_id = "123456789012", arn = "arn:aws:sts::123456789012:assumed-role/voclabs/user1234567=Student" }
+  }
+  expect_failures = [var.stop_timeout_s]
+}
+
+run "unbuilt_knob_value_is_refused" {
+  command = plan
+  variables {
+    gdal_profile = "tuned"
+  }
+  override_data {
+    target = data.aws_caller_identity.current
+    values = { account_id = "123456789012", arn = "arn:aws:sts::123456789012:assumed-role/voclabs/user1234567=Student" }
+  }
+  expect_failures = [var.gdal_profile]
 }
 
 run "fenced_commit_mode_plans" {
