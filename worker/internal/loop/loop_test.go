@@ -25,7 +25,7 @@ func TestLoopReceivesOnlyFreeSlots(t *testing.T) {
 	fake := &fakeSQS{}
 	l := New(Config{SQS: fake, QueueURL: "q", Concurrency: 4, Handle: func(context.Context, Message) {}})
 	for i := 0; i < 3; i++ {
-		l.slots <- struct{}{} // three jobs busy
+		l.budget.TryStart(Need{}) // three jobs busy
 	}
 	if err := l.receiveOnce(context.Background()); err != nil {
 		t.Fatal(err)

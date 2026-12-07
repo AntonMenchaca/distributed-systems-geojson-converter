@@ -1,0 +1,38 @@
+{
+  "run_id": "p3-shutdown-drain-samuel-s11",
+  "phase": "p3",
+  "owner": "samuel",
+  "account_prefix": "gc-samuel",
+  "git_sha": "7b38b9c2156a25a3d1475c61a038f69798d9d7d4",
+  "gdal_version": "3.13.3",
+  "trace_file": "traces/fail-s11.csv",
+  "seed": 11,
+  "knobs": {
+    "ADMISSION": "off",
+    "COMMIT_MODE": "fenced",
+    "DLQ_MAX_RECEIVES": "0",
+    "ERROR_CLASSIFY": "off",
+    "GDAL_PROFILE": "defaults",
+    "INPUT_MODE": "download",
+    "LEASE_MODE": "heartbeat",
+    "POOL_LAYOUT": "shared",
+    "QUEUE_LAYOUT": "single",
+    "SCALER": "fixed",
+    "SCALER_COOLDOWN": "none",
+    "SCHED_POLICY": "fcfs",
+    "SHP_LIMIT_MODE": "none",
+    "SHUTDOWN_MODE": "drain",
+    "SPECULATE": "off",
+    "SPLIT_K": "1",
+    "TASK_SHAPE": "4x1-4-20gb",
+    "UPLOAD_MODE": "proxy-buffer",
+    "WORKER_CONCURRENCY": "fixed-4",
+    "WORKER_IMAGE": "gdal-full"
+  },
+  "task_defs": {
+    "api": "arn:aws:ecs:us-east-1:175602030931:task-definition/gc-samuel-api-task:11",
+    "worker": "arn:aws:ecs:us-east-1:175602030931:task-definition/gc-samuel-worker-task:19"
+  },
+  "started_at": "2026-12-06T22:00:25.699Z",
+  "estimates_version": "v1"
+}

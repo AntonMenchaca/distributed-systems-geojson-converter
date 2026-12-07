@@ -1,0 +1,23 @@
+{
+  "version": "v0",
+  "passed": false,
+  "complete": false,
+  "unfinished": [
+    "868e249c-a7f9-41b0-b071-a9cb24eb9c7a",
+    "b7e3909d-bdfc-42ac-98ee-f983faac9135"
+  ],
+  "jobs": 110,
+  "checked": 108,
+  "status_counts": {
+    "SUCCEEDED": 108,
+    "RUNNING": 2
+  },
+  "failures": [
+    {
+      "job_id": "ea458c37-e0c9-4e04-9fe6-0ea42c58b910",
+      "check": "known_input",
+      "input_key": "datasets/p6.geojson"
+    }
+  ],
+  "run_id": "p3-commit-fenced-samuel-s11"
+}

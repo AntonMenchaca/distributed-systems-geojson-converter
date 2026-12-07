@@ -140,15 +140,12 @@ variable "error_classify" {
 }
 
 variable "worker_concurrency" {
-  type    = string
-  default = "fixed-4"
+  description = "fixed-<n> jobs per task, one, or mem-budget (start a job only if its predicted memory and disk fit in the task's worker_memory and worker_ephemeral_gb)"
+  type        = string
+  default     = "fixed-4"
   validation {
-    condition     = can(regex("^(fixed-[1-9][0-9]*|mem-budget)$", var.worker_concurrency))
-    error_message = "worker_concurrency: fixed-<n> (n >= 1) or mem-budget."
-  }
-  validation {
-    condition     = var.worker_concurrency != "mem-budget"
-    error_message = "worker_concurrency: mem-budget is not implemented yet."
+    condition     = can(regex("^(fixed-[1-9][0-9]*|one|mem-budget)$", var.worker_concurrency))
+    error_message = "worker_concurrency: fixed-<n> (n >= 1), one or mem-budget."
   }
 }
 
@@ -159,9 +156,15 @@ variable "shutdown_mode" {
     condition     = contains(["ignore", "drain"], var.shutdown_mode)
     error_message = "shutdown_mode: ignore or drain."
   }
+}
+
+variable "stop_timeout_s" {
+  description = "Wiring, not a knob: ECS stopTimeout for the worker container, from SIGTERM to SIGKILL, and STOP_TIMEOUT_S for the worker. null leaves stopTimeout unset under SHUTDOWN_MODE=ignore (ECS's 30 s, as p1-base ran) and uses 120 under drain. Fargate allows up to 120 s; a draining worker stops taking jobs 10 s before this."
+  type        = number
+  default     = null
   validation {
-    condition     = var.shutdown_mode == "ignore"
-    error_message = "shutdown_mode: drain is not implemented yet."
+    condition     = var.stop_timeout_s == null ? true : var.stop_timeout_s >= 11 && var.stop_timeout_s <= 120
+    error_message = "stop_timeout_s: 11 to 120 (the worker drains for 10 s less), or null."
   }
 }
 

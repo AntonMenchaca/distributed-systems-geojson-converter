@@ -135,6 +135,7 @@ func (h *Handlers) create(c *gin.Context) {
 		SizeClass:    class,
 		InputKey:     ds.Key,
 		InputBytes:   ds.Bytes,
+		EstWorkS:     work,
 		SubmittedAt:  h.now().UTC(),
 	}
 	ctx := c.Request.Context()
@@ -148,6 +149,13 @@ func (h *Handlers) create(c *gin.Context) {
 		h.internal(c, "RECORD_FAILED", err)
 		return
 	}
+	// Step 7.1: the job's predicted work joins its pool's counter (the pool is the queue the
+	// router picked) before the send, so a worker's subtract can never come first. The
+	// worker's terminal write subtracts it again, once, from the est_work_s stored above.
+	if err := h.cfg.Store.AddQueuedWork(ctx, queue, work); err != nil {
+		h.internal(c, "RECORD_FAILED", err)
+		return
+	}
 	msg := Message{
 		JobID: job.JobID, RunID: job.RunID, InputKey: job.InputKey, InputBytes: job.InputBytes,
 		OutputFormat: job.OutputFormat, SizeClass: class, EstWorkS: work, EstMemMB: mem,
@@ -155,6 +163,10 @@ func (h *Handlers) create(c *gin.Context) {
 	}
 	if err := h.cfg.Queue.Send(ctx, queue, msg); err != nil {
 		// The record stays QUEUED with no message; verify.py reports it as never finished.
+		// No worker will ever end it, so its work is taken back off the counter.
+		if uerr := h.cfg.Store.AddQueuedWork(ctx, queue, -work); uerr != nil {
+			h.cfg.Logger.Error("queued work not taken back", "job_id", job.JobID, "queue", queue, "est_work_s", work, "error", uerr.Error())
+		}
 		h.internal(c, "ENQUEUE_FAILED", err)
 		return
 	}

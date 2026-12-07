@@ -1,0 +1,13 @@
+t_offset_s,dataset_id,output_format,chaos
+0.000,dc,gpkg,
+0.050,pts-1k,shp,
+0.100,polys-10k,fgdb,
+0.150,dc,shp,
+0.200,pts-1k,gpkg,
+0.250,dc,fgdb,
+0.300,polys-10k,gpkg,
+0.350,pts-1k,fgdb,
+0.400,dc,gpkg,
+0.450,polys-10k,shp,
+0.500,pts-1k,gpkg,
+0.550,dc,shp,

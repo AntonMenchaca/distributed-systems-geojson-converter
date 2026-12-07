@@ -1,0 +1,38 @@
+{
+  "run_id": "p4-shared-small-first-r2-retry-ikwo-s22",
+  "phase": "p4",
+  "owner": "ikwo",
+  "account_prefix": "gc-ikwo",
+  "git_sha": "93d6b5ef7d874e43075b5db9625e9cfe5077fc14-dirty",
+  "gdal_version": "3.13.3",
+  "trace_file": "traces/p4-mixed-r2-s22.csv",
+  "seed": 22,
+  "knobs": {
+    "ADMISSION": "off",
+    "COMMIT_MODE": "blind",
+    "DLQ_MAX_RECEIVES": "0",
+    "ERROR_CLASSIFY": "off",
+    "GDAL_PROFILE": "defaults",
+    "INPUT_MODE": "download",
+    "LEASE_MODE": "fixed-12h",
+    "POOL_LAYOUT": "shared",
+    "QUEUE_LAYOUT": "by-size",
+    "SCALER": "fixed",
+    "SCALER_COOLDOWN": "none",
+    "SCHED_POLICY": "small-first",
+    "SHP_LIMIT_MODE": "none",
+    "SHUTDOWN_MODE": "ignore",
+    "SPECULATE": "off",
+    "SPLIT_K": "1",
+    "TASK_SHAPE": "4x1-4-20gb",
+    "UPLOAD_MODE": "proxy-buffer",
+    "WORKER_CONCURRENCY": "fixed-1",
+    "WORKER_IMAGE": "gdal-full"
+  },
+  "task_defs": {
+    "api": "arn:aws:ecs:us-east-1:109538507402:task-definition/gc-ikwo-api-task:3",
+    "worker": "arn:aws:ecs:us-east-1:109538507402:task-definition/gc-ikwo-worker-task:3"
+  },
+  "started_at": "2026-12-05T17:28:56.999Z",
+  "estimates_version": "v1"
+}

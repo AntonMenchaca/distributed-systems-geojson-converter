@@ -3,6 +3,8 @@ package jobs
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -43,6 +45,11 @@ func (f *fakeStore) MarkQueued(_ context.Context, id, queue string, _ time.Time)
 	return nil
 }
 
+func (f *fakeStore) AddQueuedWork(_ context.Context, pool string, deltaS float64) error {
+	*f.log = append(*f.log, fmt.Sprintf("add_queued_work:%s:%+.3f", pool, deltaS))
+	return nil
+}
+
 func (f *fakeStore) Get(_ context.Context, id string) (jobstore.Job, error) {
 	j, ok := f.jobs[id]
 	if !ok {
@@ -52,12 +59,16 @@ func (f *fakeStore) Get(_ context.Context, id string) (jobstore.Job, error) {
 }
 
 type fakeQueue struct {
-	log  *events
-	sent []Message
+	log     *events
+	sent    []Message
+	sendErr error
 }
 
 func (q *fakeQueue) Send(_ context.Context, queue string, m Message) error {
 	*q.log = append(*q.log, "send:"+m.JobID+":"+queue)
+	if q.sendErr != nil {
+		return q.sendErr
+	}
 	q.sent = append(q.sent, m)
 	return nil
 }
@@ -77,15 +88,20 @@ func loadEstimates(t *testing.T) router.Estimates {
 
 func newServer(t *testing.T) (*gin.Engine, *fakeStore, *fakeQueue, *events) {
 	t.Helper()
+	return newServerLayout(t, "single")
+}
+
+func newServerLayout(t *testing.T, layout string) (*gin.Engine, *fakeStore, *fakeQueue, *events) {
+	t.Helper()
 	log := &events{}
 	store := &fakeStore{log: log, jobs: map[string]jobstore.Job{}}
 	queue := &fakeQueue{log: log}
 	h := New(Config{
 		Store:   store,
 		Queue:   queue,
-		Catalog: mapCatalog{"dc": {Key: "datasets/dc.geojson", Bytes: 1_000_000}},
+		Catalog: mapCatalog{"dc": {Key: "datasets/dc.geojson", Bytes: 1_000_000}, "big": {Key: "datasets/big.geojson", Bytes: 4 << 30}},
 		Est:     loadEstimates(t),
-		Layout:  "single",
+		Layout:  layout,
 		Logger:  slog.New(slog.NewJSONHandler(io.Discard, nil)),
 	})
 	r := gin.New()
@@ -134,13 +150,14 @@ func TestPostJobWritesSubmittedThenQueued(t *testing.T) {
 	for k := range store.jobs {
 		id = k
 	}
-	want := []string{"create:" + id, "mark_queued:" + id + ":jobs", "send:" + id + ":jobs"}
+	work := fmt.Sprintf("%+.3f", queue.sent[0].EstWorkS)
+	want := []string{"create:" + id, "mark_queued:" + id + ":jobs", "add_queued_work:jobs:" + work, "send:" + id + ":jobs"}
 	if strings.Join(*log, ",") != strings.Join(want, ",") {
 		t.Fatalf("calls %v, want %v", *log, want)
 	}
 	j := store.jobs[id]
-	if j.RunID != "local-x" || j.InputKey != "datasets/dc.geojson" || j.InputBytes != 1_000_000 || j.SubmittedAt.IsZero() {
-		t.Fatalf("created job %+v lacks run_id, input or submitted_at", j)
+	if j.RunID != "local-x" || j.InputKey != "datasets/dc.geojson" || j.InputBytes != 1_000_000 || j.SubmittedAt.IsZero() || j.EstWorkS != queue.sent[0].EstWorkS {
+		t.Fatalf("created job %+v lacks run_id, input, submitted_at or est_work_s", j)
 	}
 	m := queue.sent[0]
 	if m.InputKey != j.InputKey || m.OutputFormat != "gpkg" || m.SizeClass != "small" || m.EstWorkS <= 0 || m.EstMemMB <= 0 {
@@ -218,5 +235,48 @@ func TestPostJobPassesChaosObjectToQueue(t *testing.T) {
 	}
 	if got := string(queue.sent[0].Chaos); got != `{"crash_at":0.5}` {
 		t.Fatalf("message chaos %s", got)
+	}
+}
+
+// The queued-work counter is per pool, and the pool is the queue the router picked: under
+// QUEUE_LAYOUT=by-size a large job's work goes to jobs-large. The add happens before the
+// send, so a worker's subtract can never come first.
+func TestPostJobAddsQueuedWorkToRoutedPool(t *testing.T) {
+	r, _, queue, log := newServerLayout(t, "by-size")
+	for _, ds := range []string{"dc", "big"} {
+		body := `{"input":{"dataset_id":"` + ds + `"},"output_format":"gpkg","run_id":"local-x"}`
+		if w := do(r, http.MethodPost, "/jobs", body); w.Code != http.StatusAccepted {
+			t.Fatalf("%s: status %d; body %s", ds, w.Code, w.Body)
+		}
+	}
+	got := strings.Join(*log, ",")
+	for i, class := range []string{"small", "large"} {
+		m := queue.sent[i]
+		if m.SizeClass != class || m.EstWorkS <= 0 {
+			t.Fatalf("message %d: size_class %s est_work_s %v, want %s with positive work", i, m.SizeClass, m.EstWorkS, class)
+		}
+		want := fmt.Sprintf("add_queued_work:jobs-%s:%+.3f,send:%s:jobs-%s", class, m.EstWorkS, m.JobID, class)
+		if !strings.Contains(got, want) {
+			t.Fatalf("calls %s\nwant %s", got, want)
+		}
+	}
+}
+
+// A job whose message never reached the queue will never finish, so its work is taken back.
+func TestPostJobSendFailureTakesWorkBack(t *testing.T) {
+	r, _, queue, log := newServer(t)
+	queue.sendErr = errors.New("sqs down")
+	if w := do(r, http.MethodPost, "/jobs", dcGPKG); w.Code != http.StatusInternalServerError {
+		t.Fatalf("status %d, want 500; body %s", w.Code, w.Body)
+	}
+	var adds []string
+	for _, e := range *log {
+		if strings.HasPrefix(e, "add_queued_work:") {
+			adds = append(adds, e)
+		}
+	}
+	if len(adds) != 2 || !strings.HasPrefix(adds[0], "add_queued_work:jobs:+") ||
+		adds[1] != strings.Replace(adds[0], ":+", ":-", 1) {
+		t.Fatalf("queued-work calls %v, want an add then the same amount subtracted", adds)
 	}
 }

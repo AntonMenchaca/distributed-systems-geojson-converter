@@ -1,0 +1,12 @@
+task_id,service,last_status,started_at,stopped_at,stop_code,stopped_reason
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/03e29b498d1e4cbf91d3f39da772c4cf,gc-samuel-api,RUNNING,2026-12-06T18:11:58.217Z,,,
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/7298703f7eda454bbdb45ad72d59c011,gc-samuel-worker,STOPPED,2026-12-06T18:11:51.511Z,2026-12-06T18:29:03.102Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/a994e6cbf3744e63a97d5e67865e7341,gc-samuel-worker,RUNNING,2026-12-06T18:11:53.615Z,,,
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/ad0961d8c2784cddaa886cc93b441a1e,gc-samuel-worker,STOPPED,2026-12-06T18:11:48.032Z,2026-12-06T18:36:20.754Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/c06e431485c44e3588ed5a1d2e7f4ee0,gc-samuel-worker,STOPPED,2026-12-06T18:11:53.887Z,2026-12-06T18:35:26.792Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/0f9b022c42254c9fbe6987d184da6970,gc-samuel-worker,RUNNING,2026-12-06T18:29:57.931Z,,,
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/ed6860dfa0c042708cf88594d50c5117,gc-samuel-worker,STOPPED,2026-12-06T18:36:26.385Z,2026-12-06T18:36:49.865Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/294ab8f5881f4438bf478d71140b07d5,gc-samuel-worker,RUNNING,2026-12-06T18:36:53.959Z,,,
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/965eb003919b44718861994304339563,gc-samuel-worker,STOPPED,2026-12-06T18:37:23.630Z,2026-12-06T18:38:45.129Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/7c31d69e9bf34699864c4f6d185c8831,gc-samuel-worker,STOPPED,2026-12-06T18:39:50.076Z,2026-12-06T18:41:16.295Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:175602030931:task/gc-samuel-cluster/9420aff6ed8047308c4fa5d8e1879720,gc-samuel-worker,RUNNING,2026-12-06T18:42:14.984Z,,,

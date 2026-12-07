@@ -55,7 +55,31 @@ type Store interface {
 	Fail(ctx context.Context, jobID string, epoch int64, code string, permanent bool) error // FAILED if permanent; fenced: ErrStaleEpoch if epoch moved or job SUCCEEDED
 	Reject(ctx context.Context, j Job, code string) error                                   // REJECTED at admission
 	Get(ctx context.Context, jobID string) (Job, error)
+
+	// AddQueuedWork atomically adds deltaS seconds of predicted work to pool's counter (step
+	// 7.1). The API adds a job's est_work_s when it enqueues the job; pool is the queue the
+	// router picked (jobs, jobs-small, jobs-large). Workers never call it: Commit and a
+	// permanent Fail subtract the job's est_work_s themselves, in the same transaction as the
+	// terminal write, and only once per job.
+	AddQueuedWork(ctx context.Context, pool string, deltaS float64) error
+	// QueuedWork reads pool's counter: the predicted seconds of work enqueued and not yet
+	// finished. 0 if nothing was ever enqueued there. Read by backlog admission (5.2) and
+	// the backlog-work autoscaler (7.2).
+	//
+	// It counts running jobs as well as queued ones: a job's work leaves the counter only at
+	// its terminal write, not when a worker starts it. It is in est_work_s units (predicted
+	// conversion time, config/estimates.json); readers that need whole-job time apply their
+	// own factor (about 1.8x on 1-vCPU workers, Phase 4). A pool is a queue name, so under
+	// QUEUE_LAYOUT=by-size with a shared worker pool, the pool's backlog is
+	// QueuedWork("jobs-small") + QueuedWork("jobs-large").
+	QueuedWork(ctx context.Context, pool string) (float64, error)
 }
+
+// QueuedWorkKeyPrefix starts the job_id of each pool's counter item in the jobs table
+// (queued_work#jobs-small). A job_id is a UUID and never contains '#', so the two can't
+// collide; Get refuses these keys, and the counter items have no run_id, so the run_id GSI
+// (and so tools/collect.py) never sees them.
+const QueuedWorkKeyPrefix = "queued_work#"
 
 // Job is one DynamoDB item in the jobs table.
 type Job struct {
@@ -66,6 +90,10 @@ type Job struct {
 	Queue        string `dynamodbav:"queue,omitempty"`
 	InputKey     string `dynamodbav:"input_key"`
 	InputBytes   int64  `dynamodbav:"input_bytes"`
+	// EstWorkS is the router's predicted work, added to the queue's counter at enqueue and
+	// subtracted by the terminal write. WorkReleasedAt marks that subtract, so it happens once.
+	EstWorkS       float64   `dynamodbav:"est_work_s,omitempty"`
+	WorkReleasedAt time.Time `dynamodbav:"work_released_at"`
 
 	Status string `dynamodbav:"status"`
 	Epoch  int64  `dynamodbav:"epoch"`

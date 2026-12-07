@@ -1,0 +1,3 @@
+run_id,job_id,epoch,task_id,started_at,ended_at,outcome,error_code,peak_rss_mb,cpu_s,peak_disk_mb
+local-drain-1,9eed7b53-2935-42ec-9295-7e318d9ec923,1,b38fc13c2b45,2026-12-05T20:54:15.546Z,,,,,,
+local-drain-1,9eed7b53-2935-42ec-9295-7e318d9ec923,2,b38fc13c2b45,2026-12-05T20:54:45.655Z,2026-12-05T20:54:47.212Z,SUCCEEDED,,55,1.176746,42
