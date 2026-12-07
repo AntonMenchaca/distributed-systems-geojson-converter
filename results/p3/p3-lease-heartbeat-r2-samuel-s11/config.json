@@ -1,0 +1,39 @@
+{
+  "run_id": "p3-lease-heartbeat-r2-samuel-s11",
+  "phase": "p3",
+  "owner": "samuel",
+  "account_prefix": "gc-samuel",
+  "git_sha": "7a6a688c9bf8150b14d8919ce60b505d8d352fa2-dirty",
+  "gdal_version": "3.13.3",
+  "trace_file": "traces/fail-s11.csv",
+  "seed": 11,
+  "knobs": {
+    "ADMISSION": "off",
+    "COMMIT_MODE": "blind",
+    "DLQ_MAX_RECEIVES": "0",
+    "ERROR_CLASSIFY": "off",
+    "GDAL_PROFILE": "defaults",
+    "INPUT_MODE": "download",
+    "LEASE_MODE": "heartbeat",
+    "POOL_LAYOUT": "shared",
+    "QUEUE_LAYOUT": "single",
+    "SCALER": "fixed",
+    "SCALER_COOLDOWN": "none",
+    "SCHED_POLICY": "fcfs",
+    "SHP_LIMIT_MODE": "none",
+    "SHUTDOWN_MODE": "ignore",
+    "SPECULATE": "off",
+    "SPLIT_K": "1",
+    "STOP_TIMEOUT_S": "120",
+    "TASK_SHAPE": "4x1-4-20gb",
+    "UPLOAD_MODE": "proxy-buffer",
+    "WORKER_CONCURRENCY": "fixed-4",
+    "WORKER_IMAGE": "gdal-full"
+  },
+  "task_defs": {
+    "api": "arn:aws:ecs:us-east-1:175602030931:task-definition/gc-samuel-api-task:9",
+    "worker": "arn:aws:ecs:us-east-1:175602030931:task-definition/gc-samuel-worker-task:15"
+  },
+  "started_at": "2026-12-06T17:13:20.404Z",
+  "estimates_version": "v1"
+}

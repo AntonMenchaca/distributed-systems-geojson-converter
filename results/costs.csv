@@ -23,3 +23,10 @@ p4-shared-weighted-r2-ikwo-s33,ikwo,gc-ikwo,2026-12-05T21:33:06Z,2026-12-05T22:1
 p4-split-r2-ikwo-s11,ikwo,gc-ikwo,2026-12-05T22:48:02Z,2026-12-05T23:55:04Z,5.58,5.02,18.97,0.31
 p4-split-r2-ikwo-s22,ikwo,gc-ikwo,2026-12-05T23:55:04Z,2026-12-06T00:28:55Z,2.82,2.54,9.59,0.16
 p4-split-r2-ikwo-s33,ikwo,gc-ikwo,2026-12-06T00:28:55Z,2026-12-06T01:12:06Z,3.60,3.24,12.24,0.20
+p3-lease-heartbeat-samuel-s11,samuel,gc-samuel,2026-12-05T22:11:00Z,2026-12-05T22:53:29Z,3.13,2.78,10.41,0.17
+p3-lease-heartbeat-r2-samuel-s11,samuel,gc-samuel,2026-12-06T14:54:40Z,2026-12-06T18:04:40Z,15.21,13.63,51.36,0.85
+p3-commit-fenced-samuel-s11,samuel,gc-samuel,2026-12-06T18:11:48Z,2026-12-06T19:06:17Z,4.45,4.00,15.08,0.25
+p3-dlq-classify-samuel-s11,samuel,gc-samuel,2026-12-06T19:34:05Z,2026-12-06T20:30:08Z,4.58,4.13,15.59,0.26
+p3-concurrency-membudget-samuel-s11,samuel,gc-samuel,2026-12-06T20:30:08Z,2026-12-06T21:24:29Z,4.25,3.79,14.27,0.24
+p3-shutdown-drain-samuel-s11,samuel,gc-samuel,2026-12-06T21:24:29Z,2026-12-06T22:48:59Z,5.00,4.30,15.78,0.28
+p3-oom-samuel-s11,samuel,gc-samuel,2026-12-06T22:48:59Z,2026-12-06T23:45:33Z,3.74,1.87,3.74,0.11

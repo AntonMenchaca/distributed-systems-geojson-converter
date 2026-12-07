@@ -1,0 +1,24 @@
+{
+  "version": "v0",
+  "passed": false,
+  "complete": false,
+  "unfinished": [
+    "bebbcf8d-f183-4d5d-a35e-e8e42cc6fb9e",
+    "a5aec428-2f06-468f-b97e-08603589a1a0"
+  ],
+  "jobs": 114,
+  "checked": 110,
+  "status_counts": {
+    "SUCCEEDED": 110,
+    "RUNNING": 2,
+    "FAILED": 2
+  },
+  "failures": [
+    {
+      "job_id": "5cc5293b-9fdd-4954-b8cf-a30b4352ecb1",
+      "check": "known_input",
+      "input_key": "datasets/p6.geojson"
+    }
+  ],
+  "run_id": "p3-dlq-classify-samuel-s11"
+}

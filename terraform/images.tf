@@ -37,7 +37,8 @@ resource "terraform_data" "api_image" {
   triggers_replace = local.src_hash["api"]
 
   provisioner "local-exec" {
-    interpreter = ["/bin/bash", "-c"]
+    # "bash" (not /bin/bash) so Windows Git Bash works; WSL/Linux still resolve bash on PATH.
+    interpreter = ["bash", "-c"]
     command     = <<-EOT
       set -e
       aws ecr get-login-password --region ${local.ecr_region} | docker login --username AWS --password-stdin ${local.ecr_registry}
@@ -51,7 +52,7 @@ resource "terraform_data" "worker_image" {
   triggers_replace = "${local.src_hash["worker"]}-${var.worker_image}"
 
   provisioner "local-exec" {
-    interpreter = ["/bin/bash", "-c"]
+    interpreter = ["bash", "-c"]
     command     = <<-EOT
       set -e
       aws ecr get-login-password --region ${local.ecr_region} | docker login --username AWS --password-stdin ${local.ecr_registry}

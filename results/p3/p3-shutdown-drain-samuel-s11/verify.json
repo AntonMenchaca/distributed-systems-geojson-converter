@@ -1,0 +1,25 @@
+{
+  "version": "v0",
+  "passed": false,
+  "complete": false,
+  "unfinished": [
+    "9e394df5-1f3a-4d68-bd56-9f01fce8e58f",
+    "ea009210-4e01-4c1c-9b62-c393339cbe3b",
+    "2d01ea5e-3e42-44ab-a078-424790135e39",
+    "553e0619-ce19-4d5f-bac6-8486bd277adf"
+  ],
+  "jobs": 110,
+  "checked": 106,
+  "status_counts": {
+    "SUCCEEDED": 106,
+    "RUNNING": 4
+  },
+  "failures": [
+    {
+      "job_id": "bd32a6c2-6433-410e-9914-2d44f6c98d23",
+      "check": "known_input",
+      "input_key": "datasets/p6.geojson"
+    }
+  ],
+  "run_id": "p3-shutdown-drain-samuel-s11"
+}
