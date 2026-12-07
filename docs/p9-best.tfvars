@@ -41,9 +41,9 @@ worker_concurrency = "fixed-4" # baseline; mem-budget (#82) ran up to 10 jobs on
 upload_mode = "presigned" # 5.1  baseline proxy-buffer
 
 # --- Phase 7: autoscaling (7.1 merged #83; 7.2 not on main) ---
-scaler          = "fixed" # baseline; -> "backlog-work" only if 7.2 merges by Dec 7
+scaler          = "fixed" # baseline; decided Dec 6: p9-best is fixed-size (docs/p9-best.md, SCALER row)
 scaler_cooldown = "none"  # baseline; terraform on main refuses anything else
-# After 7.2 merges, replace the two lines above with this block and fill the <...> from 7.2:
+# Not used by p9-best. For reference, an autoscaled variant after 7.2 merges would be:
 # scaler          = "backlog-work"
 # scaler_cooldown = "<what 7.2 builds; knobs.md default out=60,in=180,band=...>"
 # scaler_min      = <from 7.2>

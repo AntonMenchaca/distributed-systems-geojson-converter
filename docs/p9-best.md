@@ -30,8 +30,8 @@ Status is as of Dec 6. "Merged" means on `origin/main`. The Phase 3 and Phase 4 
 | `SHUTDOWN_MODE` | `ignore` | `drain` | merged (3.4, #85) | REPORT.md 3e: a stopped task's in-flight job finished 48 s after SIGTERM, container exit 0 within the 120 s `stopTimeout`, nothing redelivered. | **One run, one task**, no `ignore` comparison (3.6 Outcome). Inert while `SCALER=fixed`, except when ECS itself stops a task. `stop_timeout_s` is wiring, not a knob: left unset, it becomes 120 under `drain` (`terraform/main.tf`). |
 | `GDAL_PROFILE` | `defaults` | `defaults` | `tuned` not implemented (worker and terraform refuse it) | REPORT.md Phase 2 summary: no `tuned` profile was built; `gt1` is ~8× slower on gpkg. | Nothing to choose. |
 | `SHP_LIMIT_MODE` | `none` | `none` | only `none` implemented | p2-limits: CA and FL shapefiles succeeded; out÷in ≈ 0.29 keeps `.shp`/`.dbf` far under 2 GB. | **Data:** the limit never binds on this catalog. |
-| `SCALER` | `fixed` | **`backlog-work` if 7.2 merges by Dec 7, else `fixed`** | 7.1 counter merged (#83); 7.2 on branch `feat/7.2-autoscaler`, not on main. On main, terraform refuses anything but `fixed`, and `scaler_min`, `scaler_max`, `scaler_target`, `scaler_drain_s` don't exist. | None on AWS. | **Prediction.** Untested on AWS (risk R3). If in: `scaler_max = 4` (4 × 1 vCPU, 4 GB), so the run never uses more than p1-base's 4 vCPU / 16 GB. The tfvars keeps it as a commented block. |
-| `SCALER_COOLDOWN` | `none` | `none`; if `backlog-work` is in, whatever 7.2 builds (knobs.md default `out=60,in=180,band=<to be measured>`) | not built on main (terraform refuses anything but `none`) | None (7.3 not run). | **Prediction.** If 7.3 has not measured `band`, say which value was used and that it is unmeasured. |
+| `SCALER` | `fixed` | **`fixed`** (decided Dec 6) | 7.1 counter merged (#83); 7.2 on branch `feat/7.2-autoscaler`, not on main. | Smoke `p7-smoke-work-anton-s11` (Dec 6, `gc-anton`, 7.2 branch): `backlog-work` scaled 1 → 2 → 4 on a 20-job burst and back 4 → 3 → 2 → 1; no job lost an attempt. | **Decision, not data.** T-fail offers more work than 4 workers can do (R6), so an autoscaler capped at 4 would sit at 4 after a ramp of about 2 minutes: it cannot improve any column and adds its first full-length AWS run to the headline. Autoscaling is measured on its own in Phase 7 (7.3); the report says p9-best is fixed-size. |
+| `SCALER_COOLDOWN` | `none` | `none` | not built on main (terraform refuses anything but `none`) | None (7.3 not run). | Nothing to choose: no autoscaler runs under `fixed`. |
 | `WORKER_IMAGE` | `gdal-full` | `gdal-full` (proposed `gdal-slim`; team to confirm) | merged (both images build) | `docs/decisions/002-gdal-image.md`: alpine-small starts in 14 s vs 48 s, 46 MiB vs 1201 MiB compressed (measured on AWS). Every Phase 3 and Phase 4 AWS run used `gdal-full` (their `config.json`). | **No data** for convert speed on alpine on AWS. It would help T-fail (each `crash_at` restart pays the image pull), but every knob above was measured on `gdal-full`. Keep `gdal-full` unless the team accepts an unmeasured change. |
 | `TASK_SHAPE` | `4x1-4-20gb` | `4x1-4-20gb` | — | Constraint: same 4 vCPU / 16 GB budget as p1-base. | A variable, not a fix. Kept so the pair compares mechanisms, not hardware. |
 | `INPUT_MODE` | `download` | `download` | `stream` not implemented | p2-stream refused at pre-flight. | Nothing to choose. |
@@ -41,15 +41,15 @@ Not knobs, but part of the run: `CHAOS_ENABLED=1` (as in p1-base: T-fail's `cras
 
 ### Summary: what p9-best is
 
-| | On main (Dec 6) | Added if merged by Dec 7 |
+| | p9-best (on main, Dec 6) | Left out |
 |---|---|---|
 | Correctness | `heartbeat`, `fenced`, `gdal`, DLQ `5`, `drain` | — |
 | Queues | `by-size`, `small-first`, `shared` | — |
 | Resources | `fixed-4`, 4 × (1 vCPU, 4 GB, 20 GB) | — |
-| Elasticity | `fixed` | `backlog-work` with `scaler_max = 4` (7.2) |
+| Elasticity | `fixed` | `backlog-work` (7.2): measured in Phase 7, not in the headline |
 | Inert / no change | `presigned`, `defaults`, `none`, `download`, `off` | — |
 
-If 7.2 is not merged, p9-best is a **fixed-size** run: the "autoscaled" part of the headline is then missing and the report must say so; the rest of the comparison still stands.
+p9-best is a **fixed-size** run (decided Dec 6, see the `SCALER` row): the "autoscaled" part of the headline is missing and the report must say so; the rest of the comparison stands.
 
 ## 2. The run
 
@@ -145,15 +145,21 @@ Then post the teardown in `#runs`, commit `results/p9/p9-best-anton-s*/`, the th
 
 Go if all of these hold on Dec 7:
 
-- [ ] **Account.** Anton's Learner Lab is back on with a voclabs session, **or** the team has agreed to move the pair to a teammate's account and rerun p1-base there (R4).
+- [x] **Account.** (Dec 6: voclabs session in `148831131433`.) Anton's Learner Lab is back on with a voclabs session, **or** the team has agreed to move the pair to a teammate's account and rerun p1-base there (R4).
 - [ ] **Core set on main**, which is true already: 3.1, 3.2, 3.3, 3.4 (#85), 4.1, 4.2. CI green on the cut-off SHA. `terraform test` passes, including `p9best.tftest.hcl`.
-- [ ] **DLQ 5 smoke.** One short chaos-on run at `DLQ_MAX_RECEIVES=5` (seed 11 trace, a few minutes, not a recorded run) before the first recorded seed. Phase 3 says `5` is untested and `3` dead-lettered 2 healthy jobs (REPORT.md 3.6). Pass: `jobs-dlq` stays at 0. If it doesn't, decide R1 before going on.
-- [ ] **Scale-in protection under `LabRole`.** Confirm `ecs:UpdateTaskProtection` succeeds from a running worker under `drain`: a worker log line or `aws ecs get-task-protection` on a busy task during the smoke above shows `protectionEnabled true`. Samuel's 3e run only showed no `scale-in protection on failed` line, which doesn't prove it worked; decision 003 check 3 tested it from the CLI only.
+- [x] **DLQ 5 smoke.** (Passed Dec 6, see "Smoke results" below.) One short chaos-on run at `DLQ_MAX_RECEIVES=5` (seed 11 trace, a few minutes, not a recorded run) before the first recorded seed. Phase 3 says `5` is untested and `3` dead-lettered 2 healthy jobs (REPORT.md 3.6). Pass: `jobs-dlq` stays at 0. If it doesn't, decide R1 before going on.
+- [x] **Scale-in protection under `LabRole`.** (Confirmed Dec 6, see "Smoke results" below.) Confirm `ecs:UpdateTaskProtection` succeeds from a running worker under `drain`: a worker log line or `aws ecs get-task-protection` on a busy task during the smoke above shows `protectionEnabled true`. Samuel's 3e run only showed no `scale-in protection on failed` line, which doesn't prove it worked; decision 003 check 3 tested it from the CLI only.
 - [ ] **Local dry run** of the cut-off SHA's knobs on Compose. `results/local-p9best-1` predates #82, #83 and #85 (see section 4): it ran `SHUTDOWN_MODE=ignore`. Redo it with `drain` if time allows, and again if 7.2 merges.
-- [ ] **Scaler decided** in section 1: `backlog-work` (7.2 merged and locally checked, `scaler_max = 4`) or `fixed`. Nothing merged after Dec 7 goes in.
+- [x] **Scaler decided** in section 1 (`fixed`, Dec 6): `backlog-work` (7.2 merged and locally checked, `scaler_max = 4`) or `fixed`. Nothing merged after Dec 7 goes in.
 - [ ] **DEAD_LETTERED decided** (R1): either fixed on main, or accepted with DLQ 5 and the reasoning below.
-- [ ] **Autoscaler** (if in): one short AWS smoke shows it scales out and back to its minimum within the 4-task cap, before the first recorded seed (R3). It can be the same smoke as the DLQ one.
+- [x] **Autoscaler** (not in p9-best; smoked anyway on Dec 6, see below). If it were in: one short AWS smoke shows it scales out and back to its minimum within the 4-task cap, before the first recorded seed (R3). It can be the same smoke as the DLQ one.
 - [ ] REPORT.md has a locked **p9-best prediction** with the cut-off SHA, written before the first run, as p1-base did.
+
+### Smoke results (Dec 6, `gc-anton`, not recorded runs)
+
+- **DLQ 5** (`results/p9/p9-smoke-dlq5-anton-s11`, `traces/p9-smoke-s11.csv`: the rows of `fail-s11` from 600 s on, shifted to 0; 59 jobs, 6 `crash_at`, P1, P6; `--drain-s 600`). Every DLQ was 0 visible and 0 in flight in every `queues.csv` sample, across 6 chaos task stops. Attempts per job: 40 × 1, 17 × 2, 2 × 3. 0 duplicates. P1 ended `FAILED` after 1 attempt. The run ended INCOMPLETE: two full-California jobs were on attempt 2 when the drain ended (R6) and SUCCEEDED a few minutes later.
+- **Scale-in protection.** One `aws ecs get-task-protection` reading during that run (02:41:48 UTC): the task running the two California jobs had `protectionEnabled true`, the three idle tasks `false`. The worker logs had no line containing "protection". In the autoscaler smoke, three scale-ins stopped only idle tasks and the task left was the busy one.
+- **Autoscaler** (`results/p7/p7-smoke-work-anton-s11`, branch `feat/7.2-autoscaler` at `6f0300e`, `backlog-work`, min 1, max 4, `out=60,in=180,band=0.1`, drain 300 s). `ecs:UpdateService` works under `LabRole`. 4 workers, the API and the autoscaler (4.75 vCPU) ran with no capacity error. `cloudwatch:GetMetricData` (the `cpu` and `memory` signals) was not checked.
 
 No-go → run p9-best with the merged core set only and report the missing mechanisms as not measured, rather than slipping past Dec 9 (the report is due Dec 14).
 
