@@ -113,3 +113,60 @@ run "max_below_min_is_refused" {
   expect_failures = [var.scaler_max]
 }
 
+# fargate_vcpu_cap (docs/decisions/003-learner-lab-limits.md): the workers at scaler_max, the
+# API and the autoscaler must fit in it.
+run "max_over_the_lab_cap_is_refused" {
+  command = plan
+  variables {
+    scaler     = "backlog-work"
+    scaler_max = 5 # 5 x 1 vCPU + 0.5 API + 0.25 autoscaler = 5.75
+  }
+  expect_failures = [var.scaler_max]
+}
+
+run "split_pools_count_twice_against_the_cap" {
+  command = plan
+  variables {
+    scaler       = "backlog-msgs"
+    queue_layout = "by-size"
+    pool_layout  = "split"
+    scaler_max   = 3 # 2 pools x 3 x 1 vCPU + 0.75 = 6.75
+  }
+  expect_failures = [var.scaler_max]
+}
+
+run "p9_best_cap_fits" {
+  command = plan
+  variables {
+    scaler     = "backlog-work"
+    scaler_max = 4 # 4 x 1 vCPU, the baseline's budget: 4.75 with the API and autoscaler
+  }
+  assert {
+    condition     = output.knobs["SCALER_MAX"] == "4" && length(module.autoscaler) == 1
+    error_message = "p9-best's 4 x 1 vCPU cap must plan"
+  }
+}
+
+run "raised_cap_allows_more_tasks" {
+  command = plan
+  variables {
+    scaler           = "backlog-work"
+    scaler_max       = 12
+    fargate_vcpu_cap = 13
+  }
+  assert {
+    condition     = output.knobs["SCALER_MAX"] == "12"
+    error_message = "a raised fargate_vcpu_cap must allow 12 x 1 vCPU"
+  }
+}
+
+run "fixed_ignores_the_cap" {
+  command = plan
+  variables {
+    scaler_max = 12
+  }
+  assert {
+    condition     = length(module.autoscaler) == 0
+    error_message = "SCALER=fixed does not scale, so scaler_max is not checked against the cap"
+  }
+}
