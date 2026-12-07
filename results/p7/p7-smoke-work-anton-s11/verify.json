@@ -1,0 +1,17 @@
+{
+  "version": "v0",
+  "passed": false,
+  "complete": false,
+  "unfinished": [
+    "e716d35e-345d-4478-9779-15994f90c0e2",
+    "de9296c6-a568-4b50-b964-5cb6c3a0fb48"
+  ],
+  "jobs": 20,
+  "checked": 18,
+  "status_counts": {
+    "SUCCEEDED": 18,
+    "RUNNING": 2
+  },
+  "failures": [],
+  "run_id": "p7-smoke-work-anton-s11"
+}

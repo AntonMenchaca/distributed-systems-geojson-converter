@@ -1,0 +1,96 @@
+ts,pool,service,signal,value,target,current,running,desired_raw,desired_clamped,desired,action,reason
+2026-12-07T02:47:29.658Z,worker,gc-anton-worker,backlog-work,0.96744287391421,1,1,1,1,1,1,none,at desired
+2026-12-07T02:47:39.658Z,worker,gc-anton-worker,backlog-work,1.5242615174986012,1,1,1,2,2,2,out,raw 2
+2026-12-07T02:47:49.661Z,worker,gc-anton-worker,backlog-work,2.523109357897208,1,2,1,3,3,2,hold,"out cooldown: 10.0s since last scale-out, need 60.0s"
+2026-12-07T02:47:59.658Z,worker,gc-anton-worker,backlog-work,3.324095102652009,1,2,1,4,4,2,hold,"out cooldown: 20.0s since last scale-out, need 60.0s"
+2026-12-07T02:48:09.658Z,worker,gc-anton-worker,backlog-work,3.932100521260376,1,2,1,4,4,2,hold,"out cooldown: 30.0s since last scale-out, need 60.0s"
+2026-12-07T02:48:19.660Z,worker,gc-anton-worker,backlog-work,4.36284874360178,1,2,1,5,4,2,hold,"out cooldown: 40.0s since last scale-out, need 60.0s"
+2026-12-07T02:48:29.658Z,worker,gc-anton-worker,backlog-work,4.36284874360178,1,2,1,5,4,2,hold,"out cooldown: 50.0s since last scale-out, need 60.0s"
+2026-12-07T02:48:39.662Z,worker,gc-anton-worker,backlog-work,2.18142437180089,1,2,2,5,4,4,out,raw 5
+2026-12-07T02:48:49.658Z,worker,gc-anton-worker,backlog-work,2.18142437180089,1,4,2,5,4,4,none,at desired
+2026-12-07T02:48:59.658Z,worker,gc-anton-worker,backlog-work,2.18142437180089,1,4,2,5,4,4,none,at desired
+2026-12-07T02:49:09.662Z,worker,gc-anton-worker,backlog-work,2.18142437180089,1,4,2,5,4,4,none,at desired
+2026-12-07T02:49:19.658Z,worker,gc-anton-worker,backlog-work,2.18142437180089,1,4,2,5,4,4,none,at desired
+2026-12-07T02:49:29.658Z,worker,gc-anton-worker,backlog-work,2.152186136580548,1,4,2,5,4,4,none,at desired
+2026-12-07T02:49:39.658Z,worker,gc-anton-worker,backlog-work,1.076093068290274,1,4,4,5,4,4,none,at desired
+2026-12-07T02:49:49.661Z,worker,gc-anton-worker,backlog-work,1.0641076907546854,1,4,4,5,4,4,none,at desired
+2026-12-07T02:49:59.659Z,worker,gc-anton-worker,backlog-work,1.0641076907546854,1,4,4,5,4,4,none,at desired
+2026-12-07T02:50:09.659Z,worker,gc-anton-worker,backlog-work,1.0641076907546854,1,4,4,5,4,4,none,at desired
+2026-12-07T02:50:19.662Z,worker,gc-anton-worker,backlog-work,1.0641076907546854,1,4,4,5,4,4,none,at desired
+2026-12-07T02:50:29.658Z,worker,gc-anton-worker,backlog-work,1.0641076907546854,1,4,4,5,4,4,none,at desired
+2026-12-07T02:50:39.658Z,worker,gc-anton-worker,backlog-work,1.0641076907546854,1,4,4,5,4,4,none,at desired
+2026-12-07T02:50:49.658Z,worker,gc-anton-worker,backlog-work,1.0641076907546854,1,4,4,5,4,4,none,at desired
+2026-12-07T02:50:59.658Z,worker,gc-anton-worker,backlog-work,1.0641076907546854,1,4,4,5,4,4,none,at desired
+2026-12-07T02:51:09.658Z,worker,gc-anton-worker,backlog-work,1.0641076907546854,1,4,4,5,4,4,none,at desired
+2026-12-07T02:51:19.658Z,worker,gc-anton-worker,backlog-work,1.050182184555145,1,4,4,5,4,4,none,at desired
+2026-12-07T02:51:29.658Z,worker,gc-anton-worker,backlog-work,1.0362566783556049,1,4,4,5,4,4,none,at desired
+2026-12-07T02:51:39.662Z,worker,gc-anton-worker,backlog-work,1.0362566783556049,1,4,4,5,4,4,none,at desired
+2026-12-07T02:51:49.658Z,worker,gc-anton-worker,backlog-work,1.024271300820016,1,4,4,5,4,4,none,at desired
+2026-12-07T02:51:59.658Z,worker,gc-anton-worker,backlog-work,1.024271300820016,1,4,4,5,4,4,none,at desired
+2026-12-07T02:52:09.661Z,worker,gc-anton-worker,backlog-work,1.024271300820016,1,4,4,5,4,4,none,at desired
+2026-12-07T02:52:19.658Z,worker,gc-anton-worker,backlog-work,1.024271300820016,1,4,4,5,4,4,none,at desired
+2026-12-07T02:52:29.658Z,worker,gc-anton-worker,backlog-work,0.9824913106099645,1,4,4,4,4,4,none,at desired
+2026-12-07T02:52:39.658Z,worker,gc-anton-worker,backlog-work,0.9824913106099645,1,4,4,4,4,4,none,at desired
+2026-12-07T02:52:49.658Z,worker,gc-anton-worker,backlog-work,0.9678721929997937,1,4,4,4,4,4,none,at desired
+2026-12-07T02:52:59.661Z,worker,gc-anton-worker,backlog-work,0.9678721929997937,1,4,4,4,4,4,none,at desired
+2026-12-07T02:53:09.661Z,worker,gc-anton-worker,backlog-work,0.9678721929997937,1,4,4,4,4,4,none,at desired
+2026-12-07T02:53:19.658Z,worker,gc-anton-worker,backlog-work,0.9678721929997937,1,4,4,4,4,4,none,at desired
+2026-12-07T02:53:29.658Z,worker,gc-anton-worker,backlog-work,0.9678721929997937,1,4,4,4,4,4,none,at desired
+2026-12-07T02:53:39.658Z,worker,gc-anton-worker,backlog-work,0.9678721929997937,1,4,4,4,4,4,none,at desired
+2026-12-07T02:53:49.658Z,worker,gc-anton-worker,backlog-work,0.9678721929997937,1,4,4,4,4,4,none,at desired
+2026-12-07T02:53:59.661Z,worker,gc-anton-worker,backlog-work,0.9678721929997937,1,4,4,4,4,4,none,at desired
+2026-12-07T02:54:09.658Z,worker,gc-anton-worker,backlog-work,0.9260922027897421,1,4,4,4,4,4,none,at desired
+2026-12-07T02:54:19.658Z,worker,gc-anton-worker,backlog-work,0.9260922027897421,1,4,4,4,4,4,none,at desired
+2026-12-07T02:54:29.660Z,worker,gc-anton-worker,backlog-work,0.9260922027897421,1,4,4,4,4,4,none,at desired
+2026-12-07T02:54:39.658Z,worker,gc-anton-worker,backlog-work,0.9260922027897421,1,4,4,4,4,4,none,at desired
+2026-12-07T02:54:49.658Z,worker,gc-anton-worker,backlog-work,0.9260922027897421,1,4,4,4,4,4,none,at desired
+2026-12-07T02:54:59.658Z,worker,gc-anton-worker,backlog-work,0.8903864771581315,1,4,4,4,4,4,none,at desired
+2026-12-07T02:55:09.658Z,worker,gc-anton-worker,backlog-work,0.8546807515265209,1,4,4,4,4,4,none,at desired
+2026-12-07T02:55:19.658Z,worker,gc-anton-worker,backlog-work,0.8546807515265209,1,4,4,4,4,4,none,at desired
+2026-12-07T02:55:29.661Z,worker,gc-anton-worker,backlog-work,0.8546807515265209,1,4,4,4,4,4,none,at desired
+2026-12-07T02:55:39.661Z,worker,gc-anton-worker,backlog-work,0.8546807515265209,1,4,4,4,4,4,none,at desired
+2026-12-07T02:55:49.658Z,worker,gc-anton-worker,backlog-work,0.8546807515265209,1,4,4,4,4,4,none,at desired
+2026-12-07T02:55:59.658Z,worker,gc-anton-worker,backlog-work,0.7678073392384624,1,4,4,4,4,4,none,at desired
+2026-12-07T02:56:09.658Z,worker,gc-anton-worker,backlog-work,0.7678073392384624,1,4,4,4,4,4,none,at desired
+2026-12-07T02:56:19.661Z,worker,gc-anton-worker,backlog-work,0.7678073392384624,1,4,4,4,4,4,none,at desired
+2026-12-07T02:56:29.658Z,worker,gc-anton-worker,backlog-work,0.7678073392384624,1,4,4,4,4,4,none,at desired
+2026-12-07T02:56:39.658Z,worker,gc-anton-worker,backlog-work,0.7678073392384624,1,4,4,4,4,4,none,at desired
+2026-12-07T02:56:49.662Z,worker,gc-anton-worker,backlog-work,0.7678073392384624,1,4,4,4,4,4,none,at desired
+2026-12-07T02:56:59.658Z,worker,gc-anton-worker,backlog-work,0.669571352332011,1,4,4,3,3,3,in,raw 3
+2026-12-07T02:57:09.661Z,worker,gc-anton-worker,backlog-work,0.7617804872340795,1,3,3,3,3,3,none,at desired
+2026-12-07T02:57:19.658Z,worker,gc-anton-worker,backlog-work,0.6500703842787731,1,3,3,2,2,3,hold,"in cooldown: 20.0s since last change, need 180.0s"
+2026-12-07T02:57:29.662Z,worker,gc-anton-worker,backlog-work,0.6500703842787731,1,3,3,2,2,3,hold,"in cooldown: 30.0s since last change, need 180.0s"
+2026-12-07T02:57:39.658Z,worker,gc-anton-worker,backlog-work,0.6500703842787731,1,3,3,2,2,3,hold,"in cooldown: 40.0s since last change, need 180.0s"
+2026-12-07T02:57:49.661Z,worker,gc-anton-worker,backlog-work,0.6500703842787731,1,3,3,2,2,3,hold,"in cooldown: 50.0s since last change, need 180.0s"
+2026-12-07T02:57:59.662Z,worker,gc-anton-worker,backlog-work,0.6500703842787731,1,3,3,2,2,3,hold,"in cooldown: 60.0s since last change, need 180.0s"
+2026-12-07T02:58:09.658Z,worker,gc-anton-worker,backlog-work,0.6500703842787731,1,3,3,2,2,3,hold,"in cooldown: 70.0s since last change, need 180.0s"
+2026-12-07T02:58:19.660Z,worker,gc-anton-worker,backlog-work,0.6500703842787731,1,3,3,2,2,3,hold,"in cooldown: 80.0s since last change, need 180.0s"
+2026-12-07T02:58:29.658Z,worker,gc-anton-worker,backlog-work,0.6500703842787731,1,3,3,2,2,3,hold,"in cooldown: 90.0s since last change, need 180.0s"
+2026-12-07T02:58:39.658Z,worker,gc-anton-worker,backlog-work,0.6500703842787731,1,3,3,2,2,3,hold,"in cooldown: 100.0s since last change, need 180.0s"
+2026-12-07T02:58:49.661Z,worker,gc-anton-worker,backlog-work,0.6500703842787731,1,3,3,2,2,3,hold,"in cooldown: 110.0s since last change, need 180.0s"
+2026-12-07T02:58:59.661Z,worker,gc-anton-worker,backlog-work,0.6500703842787731,1,3,3,2,2,3,hold,"in cooldown: 120.0s since last change, need 180.0s"
+2026-12-07T02:59:09.662Z,worker,gc-anton-worker,backlog-work,0.6500703842787731,1,3,3,2,2,3,hold,"in cooldown: 130.0s since last change, need 180.0s"
+2026-12-07T02:59:19.662Z,worker,gc-anton-worker,backlog-work,0.5190890684035047,1,3,3,2,2,3,hold,"in cooldown: 140.0s since last change, need 180.0s"
+2026-12-07T02:59:29.662Z,worker,gc-anton-worker,backlog-work,0.5190890684035047,1,3,3,2,2,3,hold,"in cooldown: 150.0s since last change, need 180.0s"
+2026-12-07T02:59:39.660Z,worker,gc-anton-worker,backlog-work,0.5190890684035047,1,3,3,2,2,3,hold,"in cooldown: 160.0s since last change, need 180.0s"
+2026-12-07T02:59:49.659Z,worker,gc-anton-worker,backlog-work,0.5190890684035047,1,3,3,2,2,3,hold,"in cooldown: 170.0s since last change, need 180.0s"
+2026-12-07T02:59:59.658Z,worker,gc-anton-worker,backlog-work,0.3832960799207719,1,3,3,2,2,2,in,raw 2
+2026-12-07T03:00:09.658Z,worker,gc-anton-worker,backlog-work,0.5749441198811579,1,2,2,2,2,2,none,at desired
+2026-12-07T03:00:19.662Z,worker,gc-anton-worker,backlog-work,0.5749441198811579,1,2,2,2,2,2,none,at desired
+2026-12-07T03:00:29.662Z,worker,gc-anton-worker,backlog-work,0.5749441198811579,1,2,2,2,2,2,none,at desired
+2026-12-07T03:00:39.661Z,worker,gc-anton-worker,backlog-work,0.5749441198811579,1,2,2,2,2,2,none,at desired
+2026-12-07T03:00:49.661Z,worker,gc-anton-worker,backlog-work,0.4073789654481983,1,2,2,1,1,2,hold,"in cooldown: 50.0s since last change, need 180.0s"
+2026-12-07T03:00:59.660Z,worker,gc-anton-worker,backlog-work,0.4073789654481983,1,2,2,1,1,2,hold,"in cooldown: 60.0s since last change, need 180.0s"
+2026-12-07T03:01:09.658Z,worker,gc-anton-worker,backlog-work,0.4073789654481983,1,2,2,1,1,2,hold,"in cooldown: 70.0s since last change, need 180.0s"
+2026-12-07T03:01:19.658Z,worker,gc-anton-worker,backlog-work,0.4073789654481983,1,2,2,1,1,2,hold,"in cooldown: 80.0s since last change, need 180.0s"
+2026-12-07T03:01:29.658Z,worker,gc-anton-worker,backlog-work,0.4073789654481983,1,2,2,1,1,2,hold,"in cooldown: 90.0s since last change, need 180.0s"
+2026-12-07T03:01:39.658Z,worker,gc-anton-worker,backlog-work,0.4073789654481983,1,2,2,1,1,2,hold,"in cooldown: 100.0s since last change, need 180.0s"
+2026-12-07T03:01:49.658Z,worker,gc-anton-worker,backlog-work,0.4073789654481983,1,2,2,1,1,2,hold,"in cooldown: 110.0s since last change, need 180.0s"
+2026-12-07T03:01:59.658Z,worker,gc-anton-worker,backlog-work,0.4073789654481983,1,2,2,1,1,2,hold,"in cooldown: 120.0s since last change, need 180.0s"
+2026-12-07T03:02:09.661Z,worker,gc-anton-worker,backlog-work,0.4073789654481983,1,2,2,1,1,2,hold,"in cooldown: 130.0s since last change, need 180.0s"
+2026-12-07T03:02:19.658Z,worker,gc-anton-worker,backlog-work,0.4073789654481983,1,2,2,1,1,2,hold,"in cooldown: 140.0s since last change, need 180.0s"
+2026-12-07T03:02:29.661Z,worker,gc-anton-worker,backlog-work,0.4073789654481983,1,2,2,1,1,2,hold,"in cooldown: 150.0s since last change, need 180.0s"
+2026-12-07T03:02:39.662Z,worker,gc-anton-worker,backlog-work,0.4073789654481983,1,2,2,1,1,2,hold,"in cooldown: 160.0s since last change, need 180.0s"
+2026-12-07T03:02:49.658Z,worker,gc-anton-worker,backlog-work,0.4073789654481983,1,2,2,1,1,2,hold,"in cooldown: 170.0s since last change, need 180.0s"
+2026-12-07T03:02:59.658Z,worker,gc-anton-worker,backlog-work,0.4073789654481983,1,2,2,1,1,2,hold,"in cooldown: 180.0s since last change, need 180.0s"
+2026-12-07T03:03:09.658Z,worker,gc-anton-worker,backlog-work,0.4073789654481983,1,2,2,1,1,1,in,raw 1
