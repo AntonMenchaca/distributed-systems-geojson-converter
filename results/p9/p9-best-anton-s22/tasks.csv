@@ -1,0 +1,12 @@
+task_id,service,last_status,started_at,stopped_at,stop_code,stopped_reason
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/c5017201109f44baa7a3d327c71317c2,gc-anton-api,RUNNING,2026-12-07T04:04:44.181Z,,,
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/1934c431d47a4afca7bdf46e49778d92,gc-anton-worker,STOPPED,2026-12-07T04:33:02.239Z,2026-12-07T05:48:57.849Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/b7f42b68bdd841d4a3817d8131a96caa,gc-anton-worker,RUNNING,2026-12-07T04:02:46.453Z,,,
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/e6f83c8de25344fb99694c6448aeab41,gc-anton-worker,STOPPED,2026-12-07T04:02:41.244Z,2026-12-07T05:37:26.887Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/f96d1b80d7a14d63a911bef5a91d2a61,gc-anton-worker,STOPPED,2026-12-07T04:33:32.607Z,2026-12-07T05:47:21.864Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/9372300895584e6d836e198ca88a108b,gc-anton-worker,STOPPED,2026-12-07T04:29:40.580Z,2026-12-07T04:32:26.161Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/97ce5fce116d448f9775a89f99a59ae0,gc-anton-worker,STOPPED,2026-12-07T04:02:44.415Z,2026-12-07T04:32:52.139Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/8d51b454575346cca6ac647cf2c13733,gc-anton-worker,STOPPED,2026-12-07T05:38:24.710Z,2026-12-07T05:41:38.274Z,EssentialContainerExited,Essential container in task exited
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/29f9bfd83d3a4a69a7ea41e74d1926d0,gc-anton-worker,RUNNING,2026-12-07T05:42:18.571Z,,,
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/461b37df47df48abab4d1b1a6f3e43d7,gc-anton-worker,RUNNING,2026-12-07T05:48:50.881Z,,,
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/53bc045ecf6841e6ba8d13a91fa75aea,gc-anton-worker,RUNNING,2026-12-07T05:49:40.279Z,,,

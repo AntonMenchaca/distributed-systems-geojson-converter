@@ -25,9 +25,9 @@ The large-class cutoff is 150 s (`--large-threshold-s 150`), not the 300 s defau
 | Run | Jobs | Succeeded | Failed | Duplicates | Small p95 (s) | Large p95 (s) | GB/h | $/GB | Incorrect outputs | Healthy jobs failed |
 |-----|------|-----------|--------|------------|---------------|---------------|------|------|-------------------|---------------------|
 | p1-base (before) | 110 (94–122) | 85 (79–87) | 0 | 21 (20–33) | 1277 (835–1335) | 1134 (915–1591)* | 50.6 (50.2–50.6) | 0.008 (0.008–0.010) | 25 (23–35) | 0 |
-| p9-best (after) | | | | | | | | | | |
+| p9-best (after) | 110 (94–122) | 106 (93–116) | 1 (1–2) | 0 | 549 (297–939) | 1398 (927–1402)† | 82.6 (74.9–84.0) | 0.005 (0.005–0.006) | 0 (0–1) | 0 |
 
-Medians over seeds 11, 22 and 33, with the range in brackets (`tools/analyze.py`). Latency counts SUCCEEDED jobs only, so the 7–37 jobs per run that never finished are not in the p95s. \*Large p95 rests on 1–3 finished large jobs per run.
+Medians over seeds 11, 22 and 33, with the range in brackets (`tools/analyze.py`). Latency counts SUCCEEDED jobs only, so the 7–37 jobs per run that never finished are not in the p95s. \*Large p95 rests on 1–3 finished large jobs per run. †On 3–5 finished large jobs per run. The `p9-best` row is from `p9-best-r2-anton-s11`, `p9-best-r2-anton-s22` and `p9-best-anton-s33` (see the run notes under p9-best). Chart: [`results/figures/p9-headline.png`](results/figures/p9-headline.png) (`tools/p9_headline_chart.py`).
 
 **Run notes.** The runs used `--drain-s 900` (15 minutes), not the 30 minutes in the methodology above, so all three fit one Learner Lab session; `p9-best` must use the same value. All three ended INCOMPLETE. At baseline the queue never empties, because poison and redelivered jobs keep coming back, so between seeds the job queue was purged and the worker service redeployed. Each run started from empty queues and fresh workers.
 
@@ -40,6 +40,48 @@ Medians over seeds 11, 22 and 33, with the range in brackets (`tools/analyze.py`
 5. **Crashes: as predicted.** Workers exited and ECS replaced them (2, 4 and 2 task restarts). Attempts with no recorded outcome (crashed, killed alongside a crash, or still running when the drain ended) were 24, 32 and 24.
 6. **Incorrect outputs: as predicted, on every run.** verify flagged 23–35 jobs per run, mostly `status_regression` (a later attempt after a success), plus 4–8 `mixed_attempt` (a stale upload overwrote the committed object). They appeared on every seed, not only where California jobs ran.
 7. **Healthy jobs failed: 0, as predicted.** Nothing is permanent at baseline, so the damage shows up as duplicates, latency and unfinished jobs instead.
+
+# p9-best (step 9.2-C)
+
+Fill the **Prediction** before the first `p9-best-*` run, then leave it alone. Fill the `p9-best (after)` row of the master table above and **Compare** from `results/p9/p9-best-anton-s{11,22,33}/` (`analyze.py`). AWS numbers only (`gc-anton`).
+
+Locked at: 12/06/26 11:10pm · written against main `c6e39c2`; the runs record the commit that adds this section
+
+## p9-best
+
+The same traces, account, worker budget and `--drain-s 900` as `p1-base`: T-fail (`traces/fail-s{11,22,33}.csv`; 110, 94 and 122 jobs), 4 × (1 vCPU, 4 GB, 20 GB) workers with 4 jobs each, `CHAOS_ENABLED=1`, `estimates.json` v1. The knobs are `docs/p9-best.tfvars`: `LEASE_MODE=heartbeat`, `COMMIT_MODE=fenced`, `ERROR_CLASSIFY=gdal`, `DLQ_MAX_RECEIVES=5`, `SHUTDOWN_MODE=drain`, `QUEUE_LAYOUT=by-size`, `SCHED_POLICY=small-first`, `POOL_LAYOUT=shared`, `UPLOAD_MODE=presigned` (inert on this trace). `SCALER=fixed`: p9-best is a fixed-size run. The traces keep the system at its 4-worker cap, so an autoscaler capped at 4 could not improve any column here; autoscaling is measured on its own in Phase 7.
+
+What the prediction rests on: the Phase 3 runs on `fail-s11` in `gc-samuel` (heartbeat and fenced, FCFS on one queue: 0 duplicates, small p95 500–940 s, 88–96 GB/h, 2–4 jobs unfinished), the Phase 4 result for small-first (small p95 −34% at ρ ≈ 0.7, without chaos), and the Dec 6 smoke in `gc-anton` (`p9-smoke-dlq5-anton-s11`: the second half of `fail-s11`, every DLQ at 0, no job with more than 3 attempts, two California jobs unfinished at the drain limit).
+
+**Prediction:**
+
+1. **Duplicates: 0 on every seed** (baseline 20, 33, 21). The heartbeat lease keeps a running job's message hidden, so nothing is received twice while it runs.
+2. **Incorrect outputs: none from the system.** No `status_regression` or `mixed_attempt` on any seed (baseline 23–35 per run). `verify` will still fail seed 11 on one `known_input` (P6 converts and has no expected feature count), so the column should read 1, 0, 0.
+3. **Poison jobs leave.** P1 (seeds 11 and 22) ends `FAILED` after 1 attempt, as in Phase 3 run 3c and the smoke. I expect P2 → shp and P4 → fgdb (seed 33) to end `FAILED` the same way, giving Failed = 1, 1, 2. If GDAL does not report one of them as a permanent error, it will retry until its fifth receive, go to the DLQ, and stay `RUNNING` in the job record. P6 converts.
+4. **No healthy job is lost.** Every DLQ stays at 0 for healthy jobs and "healthy jobs failed" is 0. Jobs that share a task with a `crash_at` job lose that attempt and restart after the 60 s lease (median about 40–60 s after the task stops); about a third of jobs need a second attempt and none needs more than 4.
+5. **The runs still end INCOMPLETE, on large jobs.** The traces offer 115–165 GB/h against a capacity I expect to be about 90 GB/h, and small-first serves `jobs-large` only when `jobs-small` is empty. I expect 2–6 full-California or Florida jobs per seed still queued or running when the 900 s drain ends, and nothing else unfinished. Succeeded: about 104–108 of 110, 89–93 of 94 and 113–119 of 122 (baseline 79, 87, 85).
+6. **Small-job p95: 150–450 s** on each seed (baseline 835–1335 s; Phase 3 with FCFS 500–940 s). Small jobs no longer queue behind duplicates or behind large jobs, but four jobs still share one vCPU and the crash restarts add a tail.
+7. **Large-job p95: 1,100–1,700 s, no better than baseline** (915–1,591 s), because large jobs wait for the small queue to empty. It rests on more finished large jobs than the baseline's 1–3 per run, so it is a more honest number, not a faster one.
+8. **Throughput and cost: 85–100 GB/h** (baseline 50) and **$0.005–0.006 per GB** (baseline 0.008–0.010), because no capacity goes to duplicate conversions.
+
+**What would prove this wrong:** any duplicate or `status_regression`; a healthy job in a DLQ or `FAILED`; small p95 not well below the baseline's; GB/h not well above 50.
+
+**Run notes.** Same traces, account, worker budget and `--drain-s 900` as `p1-base`. The records are `p9-best-r2-anton-s11`, `p9-best-r2-anton-s22` and `p9-best-anton-s33`. Two first runs are superseded and their folders kept as written: in `p9-best-anton-s11` the laptop slept during `verify`, the clock inside the Docker VM fell behind and S3 rejected 88 reads, so its `verify.json` shows 88 failures that are not real (a re-verify found only the P6 `known_input`); in `p9-best-anton-s22` one submission failed on the client (HTTP 0), so the run replayed 93 of 94 jobs. `p9-best-r2-anton-s22` records `git_sha` `3dba89f-dirty`; the only uncommitted change was the previous run's `results/costs.csv` row. Seed 22 finished every job 682 s after the last arrival (exit 0, verified). Seeds 11 and 33 ended INCOMPLETE at the 900 s limit, as did all three `p1-base` runs. `analyze.py --compare` ran on each `p1-base` / `p9-best` pair with the same account and seed.
+
+**Compare:**
+
+1. **Duplicates: 0 on every seed, as predicted** (baseline 20, 33, 21).
+2. **Incorrect outputs: 1, 0, 0, as predicted** (baseline 25, 35, 23). No `status_regression` and no `mixed_attempt` on any seed. The 1 on seed 11 is the P6 `known_input`.
+3. **Poison jobs left, as predicted.** P1 (seeds 11 and 22), P2 → shp and P4 → fgdb (seed 33) each ended `FAILED` with `CONVERT_FAILED` after 1 attempt: Failed = 1, 1, 2. At baseline the same jobs were still retrying when the run ended.
+4. **No healthy job was lost, as predicted; retries were rarer than predicted.** Every DLQ stayed at 0 and "healthy jobs failed" is 0. 10–15% of jobs needed a second attempt, against the predicted third, and the most attempts for one job were 4, 2 and 3. 6, 10 and 8 worker tasks stopped and were replaced during the runs.
+5. **Unfinished jobs: right on seeds 11 and 33, wrong on seed 22.** Succeeded was 106, 93 and 116, inside each predicted range (baseline 79, 87, 85). Seed 33 ended with 4 large jobs running (1 California, 3 Florida), as predicted. Seed 22 finished everything, which the prediction did not expect; its trace is the lightest (38 GB). Seed 11 ended with 2 California jobs running, which committed 12–16 s after the limit, and with one thing the prediction did not cover: a small job left `QUEUED` and never started (see the finding below).
+6. **Small-job p95: better than baseline on every seed, but above the predicted range on two.** 939 s, 297 s and 549 s against a predicted 150–450 s (baseline 1335, 835, 1277 s). The median small job took 76, 27 and 48 s, against 645, 323 and 559 s at baseline, so the typical small job is 8–12× faster; the tail is what the prediction missed. Seeds 11 and 33 offer 54–55 GB in 20 minutes (about 165 GB/h) against the 83 GB/h the system converted, so small jobs still queue behind each other, and each crash sends up to 3 neighbours back to wait for the 60 s lease.
+7. **Large-job p95: about as predicted, no better than baseline.** 1398 s, 927 s and 1402 s against a predicted 1,100–1,700 s (baseline 1134, 915, 1591 s); seed 22 came in below the range. It rests on 3, 4 and 5 finished large jobs per seed, against 2, 1 and 3 at baseline.
+8. **Throughput a little under the prediction, cost as predicted.** 84.0, 74.9 and 82.6 GB/h against a predicted 85–100 (baseline 50.2–50.6), and $0.005–0.006 per GB (baseline $0.008–0.010). Seed 22 is lowest because it ran out of work, not capacity: its trace has the least input.
+
+Nothing on the "would prove this wrong" list happened: no duplicate or `status_regression`, no healthy job failed or dead-lettered, small p95 down 30–64% on each seed, and GB/h up 48–67%.
+
+**Finding: a job can be accepted and never run.** In `p9-best-r2-anton-s11`, one `POST /jobs` returned HTTP 500 after the job record had been written as `QUEUED`: adding the job to the queued-work counter hit a DynamoDB `TransactionConflictException`, the API returned the error, and no message was sent. The job stayed `QUEUED` with 0 attempts until the stack was destroyed. The same happened once in the Phase 7 runs (`p7-work-anton-s11`), so 2 in about 1,500 submissions across the `p9`, Phase 6 and Phase 7 runs. The client sees a failure, so nothing is silently lost, but the record is wrong and a retry by the client would create a second job. A retry inside the API on that exception, or writing the record and the counter in one transaction, would close it. It is not fixed in the code these runs used.
 
 # Phase 2 predictions (step 2.2-B)
 
