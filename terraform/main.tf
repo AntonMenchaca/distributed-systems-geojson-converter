@@ -171,6 +171,14 @@ module "api" {
     UPLOAD_MODE  = var.upload_mode
     # Full catalog (H.1), not datasets/local (Compose smoke only). The image copies datasets/.
     DATASETS_CSV = "datasets/datasets.csv"
+    # Step 5.2: the ADMISSION knob and the worker sizes and pool counts it checks against.
+    ADMISSION          = var.admission
+    POOL_LAYOUT        = var.pool_layout
+    WORKER_COUNT       = tostring(local.worker_task_count)
+    WORKER_COUNT_SMALL = tostring(var.worker_count_small)
+    WORKER_COUNT_LARGE = tostring(var.worker_count_large)
+    WORKER_MEMORY_MB   = tostring(local.worker_task_memory)
+    WORKER_DISK_GB     = tostring(local.worker_task_ephemeral_gb)
   })
 
   # ECS can only register tasks in a target group that a listener already forwards to.

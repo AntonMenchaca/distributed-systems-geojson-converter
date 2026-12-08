@@ -201,10 +201,6 @@ variable "admission" {
     condition     = contains(["off", "validate", "backlog"], var.admission)
     error_message = "admission: off, validate or backlog."
   }
-  validation {
-    condition     = var.admission == "off"
-    error_message = "admission: only off is implemented so far."
-  }
 }
 
 variable "scaler" {
