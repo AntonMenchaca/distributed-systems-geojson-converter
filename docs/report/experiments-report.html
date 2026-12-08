@@ -80,7 +80,7 @@ comparisons inside a phase and the headline pair share an account.</p>
 
 <h2>3. Phase 2: profiling and the cost model (Samuel)</h2>
 
-<p><b class="k">Methodology.</b> One worker of 2 vCPU and 8 GB converted a ladder of California subsets (1 thousand to all
+<p><b class="k">Purpose and tradeoff.</b> Measure what one conversion costs in time, memory and disk, so that later phases can plan load and size workers from a model instead of guessing. The tradeoff is model accuracy against the lab time spent profiling. <b class="k">Methodology.</b> One worker of 2 vCPU and 8 GB converted a ladder of California subsets (1 thousand to all
 features) and a set of synthetic shapes to all three formats, one repetition per cell. <b class="k">Observations.</b> Wall time
 grows linearly with feature count above about 100 thousand features; the formats stay close, FileGDB usually fastest and
 Shapefile slowest. Peak memory grows slower than input and stays near 1 GB even for full California; disk (input plus
@@ -93,7 +93,7 @@ vCPU: Phase 4 measured whole-job time at about 1.8× the model. Streaming input 
 
 <h2>4. Phase 3: correctness under failure (Samuel)</h2>
 
-<p><b class="k">Methodology.</b> Six runs on one failure trace (seed 11, chaos on), each turning on one more knob: heartbeat
+<p><b class="k">Purpose and tradeoff.</b> Make outputs correct when workers crash, without losing jobs. A short fixed lease recovers a crashed job quickly but hands out running jobs twice; a long one avoids duplicates but leaves a crashed job waiting. Retrying forever never loses a job but never lets a poison input go. <b class="k">Methodology.</b> Six runs on one failure trace (seed 11, chaos on), each turning on one more knob: heartbeat
 lease, fenced commit, GDAL error classification with a dead-letter queue, memory-budget concurrency, graceful shutdown.
 The baseline for comparison is the three <code>p1-base</code> runs. <b class="k">Observations.</b> The 30-second fixed
 lease produced 20, 33 and 21 duplicates; every heartbeat run produced 0, and 0 incorrect outputs. With the heartbeat lease
@@ -108,7 +108,7 @@ overwrite. The threshold of 5 was first exercised in <code>p9-best</code> (every
 
 <h2>5. Phase 4: queues and scheduling (Ikwo)</h2>
 
-<p><b class="k">Methodology.</b> Four configurations × three seeds on a mixed trace (51–77 jobs in 30 minutes, load about
+<p><b class="k">Purpose and tradeoff.</b> Stop small jobs waiting behind large ones. Favouring small jobs can starve large ones, and reserving workers for each class isolates them but leaves capacity idle. <b class="k">Methodology.</b> Four configurations × three seeds on a mixed trace (51–77 jobs in 30 minutes, load about
 0.7, no chaos, one job per worker): one queue served first-come-first-served, small-first on two queues, weighted 3:1, and
 split pools of 2 + 2 workers. Results pool 161 small and 25 large jobs per configuration. <b class="k">Observations.</b>
 Under first-come-first-served the small-job median was 23 s but the p95 was 194 s: the tail is small jobs waiting behind a
@@ -123,7 +123,7 @@ scheduling matters once jobs actually wait. Figure 4.</p>
 
 <h2>6. Phase 6: task shape at a fixed budget (Anton)</h2>
 
-<p><b class="k">Methodology.</b> The same 4 vCPU and 16 GB cut three ways, one run each on the Phase 4 trace (58 jobs,
+<p><b class="k">Purpose and tradeoff.</b> Decide how to cut a fixed budget into tasks. Many small tasks isolate jobs and lose little when one dies; a few large tasks share CPU and memory better but concentrate risk. <b class="k">Methodology.</b> The same 4 vCPU and 16 GB cut three ways, one run each on the Phase 4 trace (58 jobs,
 42 GB, seed 11), with memory-budget concurrency: a task starts a job only if its predicted memory and disk fit.</p>
 
 <table>
@@ -146,7 +146,7 @@ two tasks was not measured. No prediction was written. Figure 5.</p>
 
 <h2>7. Phase 7: autoscaling (Anton)</h2>
 
-<p><b class="k">Methodology.</b> One burst trace (145 jobs, 86 GB, three bursts of 44–54 jobs about five minutes apart,
+<p><b class="k">Purpose and tradeoff.</b> Find out whether scaling the pool with demand beats holding it at its maximum. Scaling saves worker time in quiet periods but reacts late to a burst, and scaling in can kill work in progress. <b class="k">Methodology.</b> One burst trace (145 jobs, 86 GB, three bursts of 44–54 jobs about five minutes apart,
 seed 11), five runs: a fixed pool of 4, and an autoscaler from 1 to 4 tasks on three signals (CPU, queued messages per
 task, queued work per task), plus the queued-work signal without scale-in protection.</p>
 
