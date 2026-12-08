@@ -59,6 +59,34 @@ def fake_download(tmp_path, n_features):
     return download
 
 
+def test_p5_is_built_from_ca_and_restaged(tmp_path, monkeypatch):
+    monkeypatch.setattr(cut_ladder, "RUNGS", [("1k", 2), ("10k", 3), ("100k", 4), ("1m", 5), ("3m", 6)])
+    monkeypatch.setattr(stage_datasets, "download", fake_download(tmp_path, 8))
+    monkeypatch.setattr(stage_datasets, "P5_TARGET_BYTES", 20_000)
+    out, uploads = tmp_path / "datasets.csv", []
+    upload = lambda path, bucket, key: uploads.append(key)
+    stage_datasets.main(["--bucket", "b", "--workdir", str(tmp_path / "w"), "--measure",
+                         "--catalog", str(tmp_path / "none.csv"), "--catalog-out", str(out),
+                         "--only", "ca,p5"], upload=upload)
+    rows = stage_datasets.read_catalog(out)
+    p5 = rows["p5"]
+    assert p5["s3_key"] == "datasets/p5.geojson" and int(p5["bytes"]) >= 20_000
+    assert int(p5["features"]) > int(rows["ca"]["features"])  # ca's features, repeated
+    assert p5["source"] == stage_datasets.P5_SOURCE
+    uploads.clear()
+    stage_datasets.main(["--bucket", "b", "--workdir", str(tmp_path / "w2"), "--catalog", str(out),
+                         "--only", "ca,p5"], upload=upload)
+    assert "datasets/p5.geojson" in uploads
+    assert not list((tmp_path / "w2").iterdir())
+
+
+def test_p5_needs_ca(tmp_path):
+    with pytest.raises(SystemExit):
+        stage_datasets.main(["--bucket", "b", "--workdir", str(tmp_path / "w"), "--measure",
+                             "--catalog", str(tmp_path / "none.csv"), "--catalog-out", str(tmp_path / "out.csv"),
+                             "--only", "p5"], upload=lambda *a: None)
+
+
 def test_measure_then_restage_checks_every_sha(tmp_path, monkeypatch):
     monkeypatch.setattr(cut_ladder, "RUNGS", [("1k", 2), ("10k", 3), ("100k", 4), ("1m", 5), ("3m", 6)])
     monkeypatch.setattr(stage_datasets, "download", fake_download(tmp_path, 8))

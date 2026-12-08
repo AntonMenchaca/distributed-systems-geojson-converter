@@ -52,6 +52,12 @@ STATES = [
     ("ca", "California"),
 ]
 LADDER_STATE = "ca"
+# P5, the oversized job (Phase 5b): California's features repeated to 14 GiB. On 4 GB / 20 GB
+# workers, v1 estimates predict over 20 GB of disk for every format (fgdb, the lowest, passes
+# 20 GB at about 13 GiB of input), so ADMISSION=validate rejects every p5 job. Built from ca while
+# it is staged, so "--only ...,ca,p5" is needed; same source, same bytes, so its sha256 checks.
+P5_TARGET_BYTES = 14 << 30
+P5_SOURCE = "derived:tools/cut_ladder.py repeat_to(ca.geojson, 14 GiB)"
 # H.2 files, generated fresh each sitting. Same seed, same bytes, so their sha256s still check.
 SYNTHETIC = [("s1", "S1"), ("s2", "S2"), ("s3", "S3"), ("s4", "S4"), ("s5", "S5"), ("s6", "S6"),
              ("p1", "P1"), ("p2", "P2"), ("p3", "P3"), ("p4", "P4"), ("p6", "P6")]
@@ -194,6 +200,8 @@ def stage(bucket: str, workdir: Path, catalog: dict[str, dict] | None, only: set
     catalog=None, measure; else check sha256s."""
     rows: list[dict] = []
     workdir.mkdir(parents=True, exist_ok=True)
+    if only and "p5" in only and LADDER_STATE not in only:
+        raise SystemExit(f"p5 is built from {LADDER_STATE}: add {LADDER_STATE} to --only")
 
     def handle(dataset_id: str, path: Path, source: str, keep: bool = False) -> None:
         if catalog is None:
@@ -224,6 +232,9 @@ def stage(bucket: str, workdir: Path, catalog: dict[str, dict] | None, only: set
                     check_sha(rung_id, src, catalog)
                 continue
             handle(rung_id, path, ladder_source(rung_id, url))
+        if not only or "p5" in only:
+            print(f"p5: repeating {dataset_id} features to {P5_TARGET_BYTES / 2**30:.1f} GiB", flush=True)
+            handle("p5", cut_ladder.repeat_to(src, workdir / "p5.geojson", P5_TARGET_BYTES), P5_SOURCE)
         src.unlink()
 
     for dataset_id, kind in SYNTHETIC:
