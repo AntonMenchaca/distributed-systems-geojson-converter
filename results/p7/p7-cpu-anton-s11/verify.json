@@ -1,0 +1,34 @@
+{
+  "version": "v0",
+  "passed": false,
+  "complete": false,
+  "unfinished": [
+    "f18e957a-8fe0-4d22-8594-e2c317a737cd",
+    "5aeec7b6-e6d3-4d95-8091-cf5ab303eece",
+    "992377da-97d9-495c-8ab7-b199532bdafb",
+    "9f20d7d8-dd50-496d-9c2f-1c31607cf270",
+    "2b549833-bebb-42b1-abeb-f83b5b142ccf",
+    "57386263-f38c-42b0-8f0d-3cdb0eb6aa2c",
+    "ee552193-30b8-42d6-8c18-a4720e149a2d",
+    "39ef9546-6494-47c7-8af1-aaba3e195979",
+    "8ad031ad-765d-4eaa-bb0b-776a7202664e",
+    "8cbe59b7-6f9f-4406-8700-23892ce0b2ba",
+    "8a3604c6-a0fa-4392-b7aa-688c1fbbafca",
+    "f3e232c3-80ed-493c-9076-020c24bb3bfb",
+    "0cd5bc8f-56f1-431b-8b63-d837fcefb4fb",
+    "f33e3f58-4a40-436b-886b-02437888e2c0",
+    "a2ab8a91-b40b-4732-99c7-e7047f61d897",
+    "ca9bd26e-86cb-4c2c-b9f0-af0814cbe203",
+    "d387d12b-b4bb-4d94-b955-9068cec75dfe",
+    "df8fece5-0eeb-42ed-8be3-8f9c0ada153b"
+  ],
+  "jobs": 145,
+  "checked": 127,
+  "status_counts": {
+    "SUCCEEDED": 127,
+    "RUNNING": 16,
+    "QUEUED": 2
+  },
+  "failures": [],
+  "run_id": "p7-cpu-anton-s11"
+}

@@ -180,6 +180,59 @@ def test_no_profile_objects_writes_no_file(tmp_path):
     assert not dest.exists()
 
 
+def _scaling_body(*rows):
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(collect.SCALING_COLUMNS)
+    for ts, pool, action in rows:
+        w.writerow([ts, pool, f"gc-anton-{pool}", "backlog-work", "1.5", "1", "2", "2", "3", "3", "3", action, "raw 3, held"])
+    return buf.getvalue().encode()
+
+
+def test_scaling_rows_inside_the_run_are_joined_by_time(tmp_path):
+    s3 = FakeS3({
+        # The task restarted mid-run: two objects, one per process start.
+        "scaling/20261205T095000Z.csv": _scaling_body(("2026-12-05T09:59:50.000Z", "worker", "none"),
+                                                      ("2026-12-05T10:00:10.000Z", "worker", "out")),
+        "scaling/20261205T100500Z.csv": _scaling_body(("2026-12-05T10:05:00.000Z", "worker-small", "in"),
+                                                      ("2026-12-05T10:05:00.000Z", "worker-large", "hold"),
+                                                      ("2026-12-05T11:00:00.000Z", "worker", "none")),
+        "profiles/x/a.csv": b"not,scaling\n",
+    })
+    dest = tmp_path / "scaling.csv"
+    since, until = collect.parse_ts("2026-12-05T10:00:00.000Z"), collect.parse_ts("2026-12-05T10:30:00.000Z")
+    assert collect.write_scaling(s3, "gc-local", since, until, dest) == 3
+    rows = list(csv.DictReader(io.StringIO(dest.read_text())))
+    assert [(r["ts"][11:19], r["pool"], r["action"]) for r in rows] == [
+        ("10:00:10", "worker", "out"), ("10:05:00", "worker-large", "hold"), ("10:05:00", "worker-small", "in")]
+    assert rows[0]["reason"] == "raw 3, held"
+    assert dest.read_text().splitlines()[0] == ",".join(collect.SCALING_COLUMNS)
+
+
+def test_scaling_columns_match_the_autoscaler():
+    import re
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[2] / "autoscaler/internal/scale/controller.go").read_text()
+    block = re.search(r"var Columns = \[\]string\{(.*?)\}", src, re.S).group(1)
+    assert re.findall(r'"([a-z_]+)"', block) == collect.SCALING_COLUMNS
+
+
+def test_no_scaling_rows_writes_no_file(tmp_path):
+    dest = tmp_path / "scaling.csv"
+    since, until = collect.parse_ts("2026-12-05T10:00:00Z"), collect.parse_ts("2026-12-05T10:30:00Z")
+    assert collect.write_scaling(FakeS3({}), "gc-local", since, until, dest) == 0
+    s3 = FakeS3({"scaling/a.csv": _scaling_body(("2026-12-05T09:00:00.000Z", "worker", "none"))})
+    assert collect.write_scaling(s3, "gc-local", since, until, dest) == 0
+    assert not dest.exists()
+
+
+def test_bad_scaling_header_is_refused(tmp_path):
+    s3 = FakeS3({"scaling/a.csv": b"ts,pool\n1,2\n"})
+    with pytest.raises(ValueError):
+        collect.write_scaling(s3, "gc-local", collect.parse_ts("2026-12-05T10:00:00Z"),
+                              collect.parse_ts("2026-12-05T10:30:00Z"), tmp_path / "scaling.csv")
+
+
 def test_bad_profile_header_is_refused(tmp_path):
     s3 = FakeS3({"profiles/local-10k/a.csv": b"nope,columns\n1,2\n"})
     with pytest.raises(ValueError):
