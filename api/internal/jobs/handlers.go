@@ -9,8 +9,10 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strconv"
 	"time"
 
+	"github.com/AntonMenchaca/distributed-systems-geojson-converter/api/internal/admission"
 	"github.com/AntonMenchaca/distributed-systems-geojson-converter/api/internal/router"
 	"github.com/AntonMenchaca/distributed-systems-geojson-converter/jobstore"
 	"github.com/gin-gonic/gin"
@@ -58,7 +60,13 @@ type Config struct {
 	Est     router.Estimates
 	Layout  string // QUEUE_LAYOUT
 	Outputs OutputURLer
+	Admit   Admitter // ADMISSION (step 5.2); nil accepts every job
 	Logger  *slog.Logger
+}
+
+// Admitter is step 5.2's admission control (api/internal/admission). Check never writes.
+type Admitter interface {
+	Check(ctx context.Context, queue string, inputBytes int64, format string) (admission.Decision, error)
 }
 
 type Handlers struct {
@@ -139,6 +147,26 @@ func (h *Handlers) create(c *gin.Context) {
 		SubmittedAt:  h.now().UTC(),
 	}
 	ctx := c.Request.Context()
+	// Step 5.2: admission comes before the record, so a rejected job is written once, as
+	// REJECTED, and never adds to the queued-work counter or reaches the queue.
+	if h.cfg.Admit != nil {
+		d, err := h.cfg.Admit.Check(ctx, queue, ds.Bytes, req.OutputFormat)
+		if err != nil {
+			h.internal(c, "ADMISSION_FAILED", err)
+			return
+		}
+		if d.Status != 0 {
+			if err := h.cfg.Store.Reject(ctx, job, d.Code); err != nil {
+				h.internal(c, "RECORD_FAILED", err)
+				return
+			}
+			if d.RetryAfterS > 0 {
+				c.Header("Retry-After", strconv.Itoa(d.RetryAfterS))
+			}
+			c.JSON(d.Status, errorBody{Error: d.Code, Message: d.Message, Details: d.Details})
+			return
+		}
+	}
 	if err := h.cfg.Store.Create(ctx, job); err != nil {
 		h.internal(c, "RECORD_FAILED", err)
 		return

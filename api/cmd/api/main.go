@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/AntonMenchaca/distributed-systems-geojson-converter/api/internal/admission"
 	"github.com/AntonMenchaca/distributed-systems-geojson-converter/api/internal/api"
 	"github.com/AntonMenchaca/distributed-systems-geojson-converter/api/internal/jobs"
 	"github.com/AntonMenchaca/distributed-systems-geojson-converter/api/internal/router"
@@ -36,6 +37,7 @@ type config struct {
 	DatasetsCSV   string
 	Bucket        string
 	S3PathStyle   bool
+	Admission     admission.Config // ADMISSION knob and the worker sizes it checks against
 }
 
 func loadConfig(getenv func(string) string) (config, error) {
@@ -72,6 +74,11 @@ func loadConfig(getenv func(string) string) (config, error) {
 	if !uploads.Modes[cfg.UploadMode] {
 		return config{}, fmt.Errorf("UPLOAD_MODE=%q: want proxy-buffer, proxy-stream or presigned", cfg.UploadMode)
 	}
+	adm, err := admission.FromEnv(getenv)
+	if err != nil {
+		return config{}, err
+	}
+	cfg.Admission = adm
 	switch jobstore.CommitMode(cfg.CommitMode) {
 	case jobstore.CommitBlind, jobstore.CommitFenced:
 	default:
@@ -102,8 +109,10 @@ func main() {
 		log.Fatalf("loading AWS config: %v", err)
 	}
 	s3Client := s3.NewFromConfig(awsCfg, func(o *s3.Options) { o.UsePathStyle = cfg.S3PathStyle })
+	store := jobstore.NewDynamoStore(dynamodb.NewFromConfig(awsCfg), cfg.JobsTable, jobstore.CommitMode(cfg.CommitMode))
 	handlers := jobs.New(jobs.Config{
-		Store:   jobstore.NewDynamoStore(dynamodb.NewFromConfig(awsCfg), cfg.JobsTable, jobstore.CommitMode(cfg.CommitMode)),
+		Store:   store,
+		Admit:   admission.New(cfg.Admission, est, store),
 		Queue:   jobs.SQSEnqueuer{Client: sqs.NewFromConfig(awsCfg), URLs: cfg.QueueURLs},
 		Catalog: catalog,
 		Est:     est,
@@ -123,7 +132,7 @@ func main() {
 	uploadHandlers := uploads.New(uploads.Config{
 		Mode: cfg.UploadMode, Bucket: cfg.Bucket, S3: s3Client, Presigner: s3.NewPresignClient(presignS3), Logger: logger,
 	})
-	logger.Info("starting api", "queue_layout", cfg.QueueLayout, "upload_mode", cfg.UploadMode, "estimates_version", est.Version)
+	logger.Info("starting api", "queue_layout", cfg.QueueLayout, "upload_mode", cfg.UploadMode, "admission", cfg.Admission.Mode, "estimates_version", est.Version)
 	if err := api.SetupRouter(logger, handlers, uploadHandlers).Run(":" + cfg.Port); err != nil {
 		log.Fatal(err)
 	}
