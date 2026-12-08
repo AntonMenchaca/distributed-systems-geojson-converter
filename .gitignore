@@ -6,3 +6,4 @@ __pycache__/
 
 # Built copy of the experiments report (docs/report/build.py)
 docs/report/build/
+docs/slides/slides.html
