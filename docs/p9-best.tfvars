@@ -52,7 +52,7 @@ scaler_cooldown = "none"  # baseline; terraform on main refuses anything else
 # scaler_drain_s  = <from 7.2>
 
 # --- Not built, or no evidence for a change: baseline ---
-admission      = "off"       # 5.2 not built; terraform refuses anything else
+admission      = "off"       # 5.2 merged Dec 7 (#90), after the p9-best runs; p9-best keeps off
 gdal_profile   = "defaults"  # tuned: not implemented (terraform refuses it)
 shp_limit_mode = "none"      # only none is implemented; p2-limits: the 2 GB cap never bound
 input_mode     = "download"  # stream: not implemented (p2-stream refused)

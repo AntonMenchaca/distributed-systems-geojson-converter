@@ -1,6 +1,12 @@
 # p9-best: the headline run (step 9.1-C)
 
-Status: **draft for the Dec 7 cut-off** · Written: 2026-12-05 against `origin/main` `e4dbd74` · Updated: 2026-12-06 against `origin/main` `c6e39c2` (after #81–#88) · Owner: Anton
+Status: **run** (Dec 6–7; the plan below is kept as written before the runs) · Written: 2026-12-05 against `origin/main` `e4dbd74` · Updated: 2026-12-06 against `origin/main` `c6e39c2` (after #81–#88) · Owner: Anton
+
+**After the runs (added 2026-12-08).** p9-best ran in `gc-anton` on Dec 6–7 with the knob set in this document, unchanged. The records are `p9-best-r2-anton-s11`, `p9-best-r2-anton-s22` and `p9-best-anton-s33`; the master-table row and the comparison with the prediction are in [`REPORT.md`](../REPORT.md) ("p9-best (step 9.2-C)"). Three things below were open when this was written and are settled now, without changing a knob:
+
+- `ADMISSION`: 5.2 merged on Dec 7 (#90), after the p9-best runs. p9-best keeps `off`; the T-fail traces have no oversized rows, so `validate` would reject nothing.
+- `SCALER` and `SCALER_COOLDOWN`: the Phase 7 runs (REPORT.md, "Phase summary (7.4)") found the fixed pool better than every autoscaler on a burst trace, which supports `fixed` and `none`.
+- `TASK_SHAPE` and `WORKER_CONCURRENCY`: the Phase 6 runs (REPORT.md, "Phase summary (6.3)") favour 2 × (2 vCPU, 8 GB) under `mem-budget`, and confirm that `mem-budget` lets many jobs share one vCPU. p9-best stays at 4 × (1 vCPU, 4 GB) with `fixed-4` so that it matches p1-base.
 
 The headline result is one before/after pair on the same trace and the same account:
 
@@ -25,7 +31,7 @@ Status is as of Dec 6. "Merged" means on `origin/main`. The Phase 3 and Phase 4 
 | `SCHED_POLICY` | `fcfs` | `small-first` | merged (4.2) | REPORT.md Phase 4 record (`-r2`, pooled over 3 seeds): small p95 129 s vs 194 s FCFS (−34%), small mean 35.0 s vs 49.5 s; large mean 285 s vs 289 s. | **Data**, on T-mixed with `fixed-1`, `fixed-12h`, no chaos, ρ ≈ 0.7. Not measured on an overloaded trace (risk R5). |
 | `POOL_LAYOUT` | `shared` | `shared` | merged (4.2) | REPORT.md 4.4: `split` 2+2 was worst for large jobs (mean 347 s, +20% vs FCFS; p95 494 s, +26%), and small p95 172 s, behind small-first's 129 s. | **Data.** Split loses on large jobs and is not better for small ones. Terraform only allows `small-first` with `shared`. |
 | `UPLOAD_MODE` | `proxy-buffer` | `presigned` | merged (5.1, #76) | `results/local-5-1/uploads.txt` (local). No Phase 5a AWS run. | **Inert on T-fail:** Locust submits catalog `dataset_id`s and never uploads, so this cannot move any column. Set for completeness; `proxy-buffer` gives the same numbers. |
-| `ADMISSION` | `off` | `off` | 5.2 not built; terraform refuses anything but `off` | None. | Nothing to choose. T-fail has no P5 (oversized) rows, so `validate` would reject nothing anyway. |
+| `ADMISSION` | `off` | `off` | 5.2 merged Dec 7 (#90), after the p9-best runs | None. | Nothing to choose. T-fail has no P5 (oversized) rows, so `validate` would reject nothing anyway. |
 | `WORKER_CONCURRENCY` | `fixed-4` | `fixed-4` | `mem-budget` merged (6.1, #82); not chosen | REPORT.md 3d (`p3-concurrency-membudget-samuel-s11`, shared pool, `fail-s11`): no memory pressure (largest attempt 1,030 MB RSS against a 3,840 MB budget). Its `attempts.csv` shows up to 10 finished attempts at once on one 1-vCPU task, against at most 4 under `fixed-4` (3b). It finished 106 jobs; 3b (`fixed-4`) finished 108. | **Data against it, one seed.** mem-budget has no job-count cap (R7), so on 1-vCPU tasks it stacks CPU-bound jobs; on this trace memory and disk never bind (p1-base max 4.5 GB disk, 0.7 GB RSS; 3e max 7.4 GB disk). The case for it in the Dec 5 draft was split pools (all FL/CA on 2 tasks); with a shared pool that case is gone. |
 | `SHUTDOWN_MODE` | `ignore` | `drain` | merged (3.4, #85) | REPORT.md 3e: a stopped task's in-flight job finished 48 s after SIGTERM, container exit 0 within the 120 s `stopTimeout`, nothing redelivered. | **One run, one task**, no `ignore` comparison (3.6 Outcome). Inert while `SCALER=fixed`, except when ECS itself stops a task. `stop_timeout_s` is wiring, not a knob: left unset, it becomes 120 under `drain` (`terraform/main.tf`). |
 | `GDAL_PROFILE` | `defaults` | `defaults` | `tuned` not implemented (worker and terraform refuse it) | REPORT.md Phase 2 summary: no `tuned` profile was built; `gt1` is ~8× slower on gpkg. | Nothing to choose. |
