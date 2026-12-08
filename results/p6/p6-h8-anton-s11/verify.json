@@ -1,0 +1,17 @@
+{
+  "version": "v0",
+  "passed": false,
+  "complete": false,
+  "unfinished": [
+    "75f3bc9e-4ef2-4f17-91f8-5168840f2af5",
+    "0baeb387-a8ce-4b52-a68e-4c5b2e144a3f"
+  ],
+  "jobs": 58,
+  "checked": 56,
+  "status_counts": {
+    "SUCCEEDED": 56,
+    "RUNNING": 2
+  },
+  "failures": [],
+  "run_id": "p6-h8-anton-s11"
+}
