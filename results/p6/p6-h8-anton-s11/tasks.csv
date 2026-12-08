@@ -1,0 +1,11 @@
+task_id,service,last_status,started_at,stopped_at,stop_code,stopped_reason
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/647502a8cd134b018969e19a5549c63c,gc-anton-api,RUNNING,2026-12-08T01:56:56.570Z,,,
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/89011f4e70dc453d8218a85943a839e3,gc-anton-api,STOPPING,2026-12-08T00:56:08.551Z,,ServiceSchedulerInitiated,Scaling activity initiated by (deployment ecs-svc/7891492789798641600)
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/36428abe50754614afb8dd700799416e,gc-anton-worker,RUNNING,2026-12-08T01:56:45.632Z,,,
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/3fb0d860c5d44587a93c1f98756d9049,gc-anton-worker,RUNNING,2026-12-08T01:56:40.289Z,,,
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/5590a9d9867d4e0cbe4ffb75319e8869,gc-anton-worker,RUNNING,2026-12-08T01:56:40.568Z,,,
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/59476bafeffa4cb782dd932d84addac4,gc-anton-worker,RUNNING,2026-12-08T01:56:40.777Z,,,
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/6b500250ce4c4baa92f610f3a6f1ffe7,gc-anton-worker,RUNNING,2026-12-08T01:56:41.241Z,,,
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/6bb8f9fcad0245898292ba3b9afb76a9,gc-anton-worker,RUNNING,2026-12-08T01:56:41.124Z,,,
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/e19b3695200a4feca7e2799e115a19a2,gc-anton-worker,RUNNING,2026-12-08T01:56:41.886Z,,,
+arn:aws:ecs:us-east-1:148831131433:task/gc-anton-cluster/feaa7361e7124311a85716311baed130,gc-anton-worker,RUNNING,2026-12-08T01:56:40.460Z,,,
