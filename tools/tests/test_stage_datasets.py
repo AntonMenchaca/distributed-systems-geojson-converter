@@ -71,7 +71,7 @@ def test_p5_is_built_from_ca_and_restaged(tmp_path, monkeypatch):
     rows = stage_datasets.read_catalog(out)
     p5 = rows["p5"]
     assert p5["s3_key"] == "datasets/p5.geojson" and int(p5["bytes"]) >= 20_000
-    assert int(p5["features"]) > int(rows["ca"]["features"])  # ca's features, repeated
+    assert p5["features"] == ""  # bytes and sha256 only: counting 14 GiB would take ~45 min
     assert p5["source"] == stage_datasets.P5_SOURCE
     uploads.clear()
     stage_datasets.main(["--bucket", "b", "--workdir", str(tmp_path / "w2"), "--catalog", str(out),

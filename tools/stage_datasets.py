@@ -62,7 +62,7 @@ P5_SOURCE = "derived:tools/cut_ladder.py repeat_to(ca.geojson, 14 GiB)"
 SYNTHETIC = [("s1", "S1"), ("s2", "S2"), ("s3", "S3"), ("s4", "S4"), ("s5", "S5"), ("s6", "S6"),
              ("p1", "P1"), ("p2", "P2"), ("p3", "P3"), ("p4", "P4"), ("p6", "P6")]
 SYNTHETIC_SEED = 11
-UNMEASURABLE = {"p1", "p6"}  # truncated JSON and invalid UTF-8: by design, nothing can parse them
+UNMEASURABLE = {"p1", "p5", "p6"}  # p1, p6: nothing can parse them; p5: 14 GiB, too slow to count and no job on it succeeds
 # H.7 "Break it" files: real-world GeoJSON from public sources, pinned to a release so the bytes
 # never change (docs/decisions/007-break-it-files.md). Downloaded as-is each sitting; IDs b<n> keep
 # them out of the T-mixed size mix (tools/gen_trace.py NOT_IN_MIX).
