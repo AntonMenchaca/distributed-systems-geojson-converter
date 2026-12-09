@@ -301,3 +301,33 @@ Outcome: **For 9.1, use `LEASE_MODE=heartbeat`, `COMMIT_MODE=fenced`, `DLQ_MAX_R
 Prediction versus result: none. Phase 3 was run without written predictions, so there is nothing to compare against, and the Outcome above is read off the measurements rather than tested against an earlier claim.
 
 Limits: The lease comparison is partly confounded: `fixed-30s` comes from `gc-anton` with three seeds and `heartbeat` from `gc-samuel` with one, and only seed 11 is on the same trace. The number of lost attempts depends on how many healthy jobs shared a task with a crash job, so the lost-attempt counts differ for that reason alone. Recovery time is measured from ECS's `stopped_at`, which can come after the crash itself, so the delays may understate the time since the crash, and a retry also waits for a free worker slot. With 2 `heartbeat` runs on one seed the median and range are indicative only. The DLQ reading of 3c comes from the attempt count, the task stops and the DLQ depth; the DLQ messages were not read. All six Phase 3 runs ended `INCOMPLETE` at the time limit, so unfinished jobs are not counted as lost attempts unless they were on a stopped task.
+
+# Phase 5 predictions (step 5.3-A)
+
+Filled before the first `p5-` run and left alone after that. AWS numbers only (`gc-ikwo`). Locked at: Dec 8, 2026 (this commit).
+
+**Setup for every run:** Phase 4's baseline (`QUEUE_LAYOUT=single`, `SCHED_POLICY=fcfs`, 4 workers, `WORKER_CONCURRENCY=fixed-1`, `LEASE_MODE=fixed-12h`), changing only `ADMISSION` (5b) or `UPLOAD_MODE` (5a). `p5`: California's features repeated to 14 GiB (`datasets/datasets.csv`), predicted over 20 GB of disk in every format.
+
+## 5b: admission under overload
+
+T-overload: `traces/p5-overload-s11.csv`, `-s22`, `-s33` (1.5× the Phase 4 rate, λ = 0.0551 jobs/s, 30 minutes: 96, 84 and 108 jobs; `p5` jobs: 1, 0 and 1). With Phase 4's whole-job E[S] = 76 s, ρ ≈ 1.05: a queue builds slowly in every run.
+
+| Run | Prediction |
+| --- | --- |
+| `p5-off` | Every `p5` job is accepted, downloads 14 GiB and fails when the 20 GB disk fills, holding one worker for an estimated 10–15 minutes (8–12% of the run's capacity). Small-job turnaround is worse than in Phase 4 (ρ > 1), and worst in the runs with a `p5` job |
+| `p5-validate` | Every `p5` job gets 422 at once and uses no worker, so on s11 and s33 small-job turnaround is better than `off`. On s22 (no `p5`), `validate` and `off` match: the control |
+| `p5-backlog` | The same as `validate`. The predicted wait passes 600 s only with about 30 jobs queued (queued work × 1.8 ÷ 4), and at ρ ≈ 1.05 the queue should stay around 5–15, so few or no 429s |
+
+**What would prove this wrong:** `validate` not beating `off` on s11 or s33; `off` and `validate` differing on s22; or `backlog` sending many 429s (the backlog grew faster than predicted).
+
+## 5a: upload path
+
+T-mixed (`traces/p4-mixed-r2-s11.csv`) replayed from the laptop, while a t3.medium inside AWS uploads 1, 20, 100 and 500 MB files three times each (`traces/p5-uploads-only.csv`, `--upload-mb 1,20,100,500`).
+
+| Run | Prediction |
+| --- | --- |
+| `p5-upload-buffer` | The API holds each upload in memory. A 500 MB upload takes the API task (1 GB) to about 0.5–0.7 GB, and may run it out of memory, failing that upload and any job submissions it was serving at the time |
+| `p5-upload-stream` | The API's memory stays about flat (one 8 MiB part at a time); upload times similar to `buffer` |
+| `p5-upload-presigned` | The bytes go straight to S3: the API's memory and job-submission latency are unaffected by upload size |
+
+**What would prove this wrong:** `proxy-buffer`'s API memory not rising with upload size, or `presigned` uploads slowing job submissions.
