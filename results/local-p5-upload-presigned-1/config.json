@@ -1,0 +1,28 @@
+{
+  "run_id": "local-p5-upload-presigned-1",
+  "phase": "local",
+  "owner": null,
+  "account_prefix": "local",
+  "git_sha": "23251b0fc3e9eb8e11f9d8cd9cf18b2f02d62068",
+  "gdal_version": "3.13.3",
+  "trace_file": "traces/local-p5-mixed-s11.csv",
+  "seed": null,
+  "knobs": {
+    "ADMISSION": "off",
+    "COMMIT_MODE": "blind",
+    "ERROR_CLASSIFY": "off",
+    "GDAL_PROFILE": "defaults",
+    "LEASE_MODE": "fixed-30s",
+    "QUEUE_LAYOUT": "single",
+    "SCHED_POLICY": "fcfs",
+    "SHUTDOWN_MODE": "ignore",
+    "UPLOAD_MODE": "presigned",
+    "WORKER_CONCURRENCY": "fixed-4"
+  },
+  "task_defs": {
+    "api": "sha256:9f3b28e05e837daee4ae4d542cf8aef5b6de20b643c601a8c3232017f0246668",
+    "worker": "sha256:ff568efb7e33cd590b724d825d8d025772ceba231ad1ded74b913eb66deeca79"
+  },
+  "started_at": "2026-12-10T00:47:54.740Z",
+  "estimates_version": "v1"
+}

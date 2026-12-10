@@ -344,6 +344,109 @@ Prediction versus result: none. Phase 3 was run without written predictions, so 
 
 Limits: The lease comparison is partly confounded: `fixed-30s` comes from `gc-anton` with three seeds and `heartbeat` from `gc-samuel` with one, and only seed 11 is on the same trace. The number of lost attempts depends on how many healthy jobs shared a task with a crash job, so the lost-attempt counts differ for that reason alone. Recovery time is measured from ECS's `stopped_at`, which can come after the crash itself, so the delays may understate the time since the crash, and a retry also waits for a free worker slot. With 2 `heartbeat` runs on one seed the median and range are indicative only. The DLQ reading of 3c comes from the attempt count, the task stops and the DLQ depth; the DLQ messages were not read. All six Phase 3 runs ended `INCOMPLETE` at the time limit, so unfinished jobs are not counted as lost attempts unless they were on a stopped task.
 
+# Phase 5 predictions (step 5.3-A)
+
+Filled before the first `p5-` run and left alone after that. AWS numbers only (`gc-ikwo`). Locked at: Dec 8, 2026 (this commit).
+
+**Setup for every run:** Phase 4's baseline (`QUEUE_LAYOUT=single`, `SCHED_POLICY=fcfs`, 4 workers, `WORKER_CONCURRENCY=fixed-1`, `LEASE_MODE=fixed-12h`), changing only `ADMISSION` (5b) or `UPLOAD_MODE` (5a). `p5`: California's features repeated to 14 GiB (`datasets/datasets.csv`), predicted over 20 GB of disk in every format.
+
+## 5b: admission under overload
+
+T-overload: `traces/p5-overload-s11.csv`, `-s22`, `-s33` (1.5× the Phase 4 rate, λ = 0.0551 jobs/s, 30 minutes: 96, 84 and 108 jobs; `p5` jobs: 1, 0 and 1). With Phase 4's whole-job E[S] = 76 s, ρ ≈ 1.05: a queue builds slowly in every run.
+
+| Run | Prediction |
+| --- | --- |
+| `p5-off` | Every `p5` job is accepted, downloads 14 GiB and fails when the 20 GB disk fills, holding one worker for an estimated 10–15 minutes (8–12% of the run's capacity). Small-job turnaround is worse than in Phase 4 (ρ > 1), and worst in the runs with a `p5` job |
+| `p5-validate` | Every `p5` job gets 422 at once and uses no worker, so on s11 and s33 small-job turnaround is better than `off`. On s22 (no `p5`), `validate` and `off` match: the control |
+| `p5-backlog` | The same as `validate`. The predicted wait passes 600 s only with about 30 jobs queued (queued work × 1.8 ÷ 4), and at ρ ≈ 1.05 the queue should stay around 5–15, so few or no 429s |
+
+**What would prove this wrong:** `validate` not beating `off` on s11 or s33; `off` and `validate` differing on s22; or `backlog` sending many 429s (the backlog grew faster than predicted).
+
+## 5a: upload path
+
+T-mixed (`traces/p4-mixed-r2-s11.csv`) replayed from the laptop, while a t3.medium inside AWS uploads 1, 20, 100 and 500 MB files three times each (`traces/p5-uploads-only.csv`, `--upload-mb 1,20,100,500`).
+
+| Run | Prediction |
+| --- | --- |
+| `p5-upload-buffer` | The API holds each upload in memory. A 500 MB upload takes the API task (1 GB) to about 0.5–0.7 GB, and may run it out of memory, failing that upload and any job submissions it was serving at the time |
+| `p5-upload-stream` | The API's memory stays about flat (one 8 MiB part at a time); upload times similar to `buffer` |
+| `p5-upload-presigned` | The bytes go straight to S3: the API's memory and job-submission latency are unaffected by upload size |
+
+**What would prove this wrong:** `proxy-buffer`'s API memory not rising with upload size, or `presigned` uploads slowing job submissions.
+
+# Phase 5 runs (step 5.3-A)
+
+All AWS runs are in `gc-ikwo` with the setup in the predictions above (`single`, `fcfs`, 4 workers, `fixed-1`, `fixed-12h`, `4x1-4-20gb`), changing only `ADMISSION`. The code is the same in every run: the commits between `b89d4f8` (the prediction lock) and the last run change only `results/`.
+
+**Excluded, kept as `INCOMPLETE` records:**
+
+- `p5-off-ikwo-s11`: the API was deployed before the `p5` catalog row existed, so it answered `p5` with HTTP 400 (95 of 96 rows submitted). Replaced by `p5-off-retry-ikwo-s11` after a redeploy.
+- `p5-validate-ikwo-s22`: one submission got HTTP 500 and its record stayed `QUEUED` with no message. The API log (`api-error.txt` in that folder) shows `RECORD_FAILED`: `add queued work jobs … TransactionConflictException`, a race on the queued-work counter (see Limits). Replaced by `p5-validate-retry-ikwo-s22`.
+
+**Operator steps between runs:** under `off`, the `p5` job never finished, so after each `off` run with a `p5` job (s11 on Dec 8, s33 on Dec 9) the workers were restarted (`--force-new-deployment`) and the jobs queue purged, so the next run started with 4 free workers and an empty queue. Before `backlog`, the queued-work counter was set back to 0: it held 819.29 s, exactly the gpkg estimate for the killed 14 GiB `p5` job (0.057149 s/MiB × 14,336 MiB), which was added at enqueue and never subtracted.
+
+**Not run:** `backlog` on s22 and s33, and 5a on AWS. The Learner Lab credit ran out (every team account is at its limit, and no extra credit is available). 5a ran locally instead (below), so the EC2 upload host was never launched.
+
+**Two stacks:** `p5-off-retry-ikwo-s11` ran on Dec 8's deployment, every other run on Dec 9's. On s11's 95 identical jobs, Dec 9's workers took 1.24–1.31× the worker time (sum of `processing_s`: 6,580 s vs. 8,180–8,642 s), mostly in conversion. The cause isn't known (most likely different Fargate hosts). Same-stack comparisons: `off` vs. `validate` on s22 and s33, and `validate` vs. `backlog` on s11.
+
+## Phase 5 record
+
+**5b, admission under overload** (`results/p5/<run>/jobs.csv`, `queues.csv`; `python tools/p5_admission_chart.py` prints these). Turnaround is for accepted jobs that succeeded. ρ ≈ worker busy time ÷ (4 workers × 1,800 s of trace).
+
+| Run | Rows | Succeeded / unfinished | 422 / 429 | `p5` | All p50 / p95 / max (s) | Small p50 / p95 (s) | Max queued | ρ | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `p5-off-retry-ikwo-s11` | 96 | 95 / 1 | 0 / 0 | `RUNNING` | 111.6 / 357.1 / 502.5 | 58.4 / 258.4 | 14 | 0.91 | Dec 8 stack. `p5` started at +22 min and held a worker for the remaining 42 min without finishing |
+| `p5-off-ikwo-s22` | 84 | 84 / 0 | 0 / 0 | none | 39.7 / 343.2 / 493.8 | 34.1 / 207.9 | 5 | 0.83 | Control: no `p5` in the trace |
+| `p5-off-ikwo-s33` | 108 | 107 / 1 | 0 / 0 | `RUNNING` | 371.5 / 1175.1 / 1435.0 | 286.9 / 1136.5 | 30 | 1.24 | `p5` queued 11 min, then held a worker for the last 26 min without finishing |
+| `p5-validate-ikwo-s11` | 96 | 95 / 0 | 1 / 0 | `REJECTED` | 251.3 / 821.1 / 1066.2 | 153.8 / 776.5 | 25 | 1.20 | |
+| `p5-validate-retry-ikwo-s22` | 84 | 84 / 0 | 0 / 0 | none | 33.0 / 334.1 / 466.7 | 27.6 / 200.7 | 5 | 0.80 | Control |
+| `p5-validate-ikwo-s33` | 108 | 107 / 0 | 1 / 0 | `REJECTED` | 314.6 / 991.7 / 1196.6 | 248.3 / 950.3 | 27 | 1.22 | |
+| `p5-backlog-ikwo-s11` | 96 | 95 / 0 | 1 / 20 | `REJECTED` | 206.0 / 510.8 / 599.8 | 150.7 / 396.1 | 14 | 1.14 | The 20 429s fell on 6 jobs, which waited 37 s on average (max 84 s) before being accepted |
+| `p5-backlog-ikwo-s22`, `-s33` | | | | | | | | | Not run: credit exhausted |
+
+**5a, upload path, local Docker Compose** (`results/local-p5-upload-<mode>-<n>/`). The job trace `traces/local-p5-mixed-s11.csv` (39 jobs over 15 minutes, `dc`, `polys-10k`, `pts-1k`) ran through `scripts/run.sh local` while a second Locust process uploaded 1, 20, 100 and 500 MB files three times each (`traces/p5-uploads-only.csv`). API memory was sampled every 1–3 s (`api-mem-1s.csv`, from `tools/resources.py --interval 1`). The API container has no memory limit locally.
+
+| Mode | Run | API memory min → max (MB) | Upload avg: 1 / 20 / 100 / 500 MB (ms) | `POST /jobs` p95 during the run (ms) | Uploads / jobs OK |
+| --- | --- | --- | --- | --- | --- |
+| `proxy-buffer` | `local-p5-upload-buffer-2` | 26 → **1,407** | 31 / 167 / 930 / 4,331 | 64 | 12/12, 39/39 |
+| `proxy-stream` | `local-p5-upload-stream-1` | 17 → 58 | 20 / 136 / 556 / 2,764 | 72 | 12/12, 39/39 |
+| `presigned` | `local-p5-upload-presigned-1` | 12 → 26 | 42 / 129 / 473 / 2,289 | 64 | 12/12, 39/39 |
+
+`local-p5-upload-buffer-1` was discarded before commit: its uploads started after the job run had ended and the stack was down.
+
+## Phase summary (5.4)
+
+Methodology: 7 valid AWS runs in `gc-ikwo` (5b: `off` and `validate` on seeds 11, 22, 33; `backlog` on seed 11 only), on the T-overload traces `traces/p5-overload-s*.csv` (λ = 0.0551 jobs/s, 30 minutes; 96, 84 and 108 jobs; one 14 GiB `p5` job in s11 and s33, none in s22). 5a ran locally in three runs, one per `UPLOAD_MODE`. Chart: [`results/figures/p5-admission-s11.png`](results/figures/p5-admission-s11.png), queued jobs and accepted-job p95 turnaround over time on s11, `off` vs. `backlog`, with `validate` as a same-stack reference.
+
+Observations:
+
+- **`off` lets in a job that can't finish, and it ties up a worker for the rest of the run.** In both `off` runs with a `p5` job, it never reached a terminal state: it held a worker for 42 minutes (s11) and 26 minutes (s33) until the run's time limit, and the worker had to be restarted. On s33 that left 3 workers for the drain, and the last job finished 195 s later than under `validate`.
+- **`validate` rejected every `p5` at the door (422), and turnaround improved where the comparison is fair.** On s33 (same stack, ρ 1.24 vs. 1.22), `validate` cut accepted-job p95 from 1,175 s to 992 s (−16%) and small-job p95 from 1,137 s to 950 s (−16%). On the s22 control, with no `p5` job, the two modes match within 3% (p95 343 s vs. 334 s), so the difference on s33 isn't run-to-run noise of that size. s11 isn't a fair `off`/`validate` comparison: `off` ran on Dec 8's faster workers (ρ 0.91 vs. 1.20).
+- **`backlog` sent 429s when the predicted wait passed 600 s, and the accepted jobs' turnaround stayed near that target.** On s11 it sent 20 429s, which fell on 6 jobs (accepted after 37 s on average). Its slowest accepted job took 600 s, against 1,066 s under `validate` on the same stack; p95 was 511 s vs. 821 s, and the queue peaked at 14 jobs vs. 25. Part of that gap is load, though: the `backlog` run's workers needed 6% less time for the same jobs (ρ 1.14 vs. 1.20), and in overload, waits grow with how far ρ is above 1. One seed can't separate the two effects.
+- **5a: carrying file bytes through the API costs memory in proportion to the upload.** Under `proxy-buffer`, the API went from 26 MB to 1,407 MB during the 500 MB uploads, about 2.8× the file. `proxy-stream` peaked at 58 MB and `presigned` at 26 MB (its idle level), and `presigned` was also the fastest (500 MB in 2.3 s vs. 2.8 s streamed and 4.3 s buffered). Job submissions weren't slowed in any mode locally (`POST /jobs` p95 64–72 ms), but the local API had no memory limit. On AWS the API task has 1 GB, so a 500 MB buffered upload would very likely run it out of memory and take its in-flight requests with it.
+
+Outcome: **For 9.1, use `UPLOAD_MODE=presigned` and `ADMISSION=validate`.** `presigned` keeps file bytes out of the API entirely, so its memory doesn't depend on upload size, and it was the fastest mode. `validate` is the measured, repeatable win: it never accepts a job that can't succeed, it costs nothing when there's none (s22), and it improved s33's tail by 16%. `backlog` is promising (the slowest accepted job stayed at the 600 s target), but it rests on one seed with a load difference, and it depends on the queued-work counter, which has the race and the leak described in Limits. p9-best (#91, #96) ran before admission was merged and kept `ADMISSION=off`, and its T-fail trace never uploads, so neither knob could move its numbers. This outcome is the setting to carry forward, not a change to what p9-best measured.
+
+Prediction versus result, one line per run type:
+
+- **`p5-off`:** predicted that `p5` fails when the 20 GB disk fills, holding a worker 10–15 minutes. Wrong on both counts: it never failed or finished, and it held a worker for 26–42 minutes, until each run's time limit. With `LEASE_MODE=fixed-12h` and no heartbeat, the record doesn't show which stage it was in.
+- **`p5-validate`:** predicted 422 for every `p5`, better small-job turnaround than `off` on s11 and s33, and a match on s22. Right on s33 (−16% small-job p95) and on s22 (within 3%). s11 can't be judged, because the `off` run used faster workers.
+- **`p5-backlog`:** predicted few or no 429s, and the same as `validate`. Wrong: 20 429s on s11. The prediction assumed ρ ≈ 1.05 and a queue of 5–15 jobs, but Dec 9's slower workers put s11 at ρ ≈ 1.14–1.20, and the queue under `validate` reached 25, close to the roughly 30 jobs at which the predicted wait crosses 600 s. The counter also holds the running jobs' work, not just the queued jobs', so `backlog` crossed it sooner.
+- **5a:** predicted `proxy-buffer` at 0.5–0.7 GB for a 500 MB upload, possibly out of memory on AWS; `proxy-stream` flat; `presigned` unaffected. Right in direction and wrong in size: buffer peaked at 1.4 GB, so on AWS's 1 GB API task an out-of-memory failure is likely, not just possible. Stream (58 MB) and presigned (26 MB) were as predicted.
+
+Limits:
+
+- `backlog` has one seed; s22 and s33 weren't run (credit). Its turnaround gain over `validate` is partly a load difference between the two runs.
+- 5a ran on a laptop in Docker Compose, not on AWS: no ALB, no 1 GB memory limit, no t3.medium host, so the out-of-memory consequence on AWS is inferred, not measured. The acceptance item "the EC2 host is terminated" couldn't be met, because the host was never launched.
+- The `off` s11 run is on a different stack from the other s11 runs (1.24–1.31× faster workers), so the chart's `off` line is not a like-for-like baseline.
+- One run per configuration per seed; the s22 control (within 3%) is the only measure of run-to-run noise.
+
+Findings for the counter (step 7.1) and admission (step 5.2):
+
+- **Counter race:** `AddQueuedWork` (a plain `UpdateItem`) fails with `TransactionConflictException` when a worker's terminal transaction holds the same counter item. The API returns 500 and leaves the job's record `QUEUED` with no message (1 of about 870 submissions in these runs). Retrying on that error, or writing the record only after the counter update succeeds, would fix it.
+- **Counter leak:** a job that never reaches a terminal state (here, the killed `p5` job) leaves its predicted work in the counter for good (819.29 s), which makes `backlog` predict longer waits from then on. Nothing corrects it; a lease or heartbeat-based correction would.
+- **Fixed worker counts:** `ADMISSION=backlog` reads `WORKER_COUNT` from its environment, so with an autoscaler it would use the configured count, not the running one.
+
 # Phase 6 runs (step 6.2-C)
 
 Three runs in `gc-anton`, seed 11, on the Phase 4 trace `traces/p4-mixed-r2-s11.csv` (58 jobs, 42.2 GB of input, 30 minutes of arrivals, no chaos). Every run has the same total budget, 4 vCPU and 16 GB, cut into a different number of worker tasks. The other knobs are the `p9-best` set with `WORKER_CONCURRENCY=mem-budget` (a task starts a job only if the job's predicted memory and disk fit in what the task has left), `ADMISSION=off`, 20 GB of disk per task, `estimates.json` v1 and `--drain-s 900`.
