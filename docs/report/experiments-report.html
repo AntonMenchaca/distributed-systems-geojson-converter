@@ -17,14 +17,14 @@
   td.l, th.l { text-align: left; }
   code { font-family: Menlo, Consolas, monospace; font-size: 8.3pt; }
   b.k { font-family: Helvetica, Arial, sans-serif; font-size: 8.8pt; }
-  .figures { page-break-before: always; }
-  figure { margin: 0 0 12pt; page-break-inside: avoid; text-align: center; }
-  figure img { max-width: 100%; max-height: 3.25in; }
+  .figures { margin-top: 8pt; }
+  figure { margin: 0 0 8pt; page-break-inside: avoid; text-align: center; }
+  figure img { max-width: 100%; max-height: 2.7in; }
   figcaption { font-size: 8.6pt; color: #333; margin-top: 2pt; text-align: left; }
   .small { font-size: 8.6pt; color: #333; }
   table.headline { font-size: 7.6pt; }
   table.headline td, table.headline th { white-space: nowrap; padding: 1.5pt 3pt; }
-  figure.tall img { max-height: 6.4in; }
+  figure.tall img { max-height: 5.2in; }
 </style>
 </head>
 <body>
@@ -62,8 +62,8 @@ still queue behind each other; and one seed finished every job, which we did not
 
 <p><b>A bug the runs found.</b> Twice in about 1,500 submissions, <code>POST /jobs</code> returned HTTP 500 after the job
 record had been written: updating the queued-work counter hit a DynamoDB transaction conflict and no message was sent. The
-job stayed queued and never ran. The client sees the failure, so nothing is lost silently, but the record is wrong. It is
-not fixed in the code these runs used. Chart: Figure 1.</p>
+job stayed queued and never ran. The client sees the failure, so nothing is lost silently, but the record is wrong. The Phase 5 runs
+hit it once more in about 870 submissions. It is not fixed. Chart: Figure 1.</p>
 
 <h2>2. Method</h2>
 
@@ -74,7 +74,7 @@ gets a new name. Traces are generated from a fitted cost model (<code>config/est
 "Small" and "large" are the trace's size classes (large is full Florida and California, 2.2 and 3.6 GB). Latency counts
 jobs that succeeded. A duplicate is a job with more than one finished attempt. Runs stop 15 minutes after the last arrival
 unless stated, so one run fits a 4-hour AWS Learner Lab session; a run with jobs still unfinished then is marked
-INCOMPLETE and its latency covers finished jobs only. Predictions were written and locked before Phases 1, 2, 4 and 9, and
+INCOMPLETE and its latency covers finished jobs only. Predictions were written and locked before Phases 1, 2, 4, 5 and 9, and
 not before Phases 3, 6 and 7. Each phase ran in its owner's account, so comparisons across phases are indicative;
 comparisons inside a phase and the headline pair share an account.</p>
 
@@ -121,7 +121,35 @@ weighted policy was predicted to land between the other two and did not. <b clas
 configuration, so large-job figures are means and medians only. Policy differences show only on the busiest seed;
 scheduling matters once jobs actually wait. Figure 4.</p>
 
-<h2>6. Phase 6: task shape at a fixed budget (Anton)</h2>
+<h2>6. Phase 5: admission control and the upload path (Ikwo)</h2>
+
+<p><b class="k">Purpose and tradeoff.</b> Decide what the API should refuse. Accepting everything is simplest but lets in
+jobs that cannot succeed and lets the queue grow without bound; refusing costs the client a retry and depends on the
+predictions being right. <b class="k">Methodology.</b> Phase 4's first-come-first-served setup on an overload trace (1.5×
+the Phase 4 rate, 84–108 jobs in 30 minutes), with one 14 GB input that cannot fit a 20 GB task disk on seeds 11 and 33 and
+none on seed 22 (the control). Three modes: <code>off</code>, <code>validate</code> (422 for a job predicted not to fit)
+and <code>backlog</code> (also 429 while the predicted wait is over 600 s). Seven valid AWS runs: <code>off</code> and
+<code>validate</code> on three seeds, <code>backlog</code> on one. The upload path (buffered through the API, streamed
+through it, or presigned straight to S3) ran locally in Docker Compose: 1–500 MB uploads beside a 39-job trace.
+<b class="k">Observations.</b> Under <code>off</code> the oversized job never finished or failed: it held one of the four
+workers for 26 and 42 minutes, until the run ended. <code>validate</code> refused it at once, and on seed 33 (same stack)
+cut p95 turnaround from 1175 s to 992 s (−16%); on the control seed the two modes matched within 3%. <code>backlog</code>
+sent 20 429s to 6 jobs, which were accepted after 37 s on average; its slowest accepted job took 600 s against 1066 s under
+<code>validate</code>, and the queue peaked at 14 jobs against 25. Buffering uploads took API memory from 26 MB to 1.4 GB
+on a 500 MB file, 2.8× its size; streaming peaked at 58 MB and presigned at 26 MB, and presigned was fastest (2.3 s against
+4.3 s buffered). <b class="k">Outcome.</b> <code>validate</code> and presigned uploads. <code>p9-best</code> ran earlier
+with admission off, and its traces hold no uploads or oversized inputs, so neither setting changes the headline.
+<b class="k">Prediction.</b> Right for <code>validate</code> and for the direction of the upload result (buffered memory
+was predicted at 0.5–0.7 GB). Wrong for <code>off</code> (predicted to fail in 10–15 minutes when the disk filled) and for
+<code>backlog</code> (predicted few or no 429s: the workers were slower than assumed, so the queue grew faster).
+<b class="k">Limits.</b> <code>backlog</code> has one seed, and that run's workers were about 6% faster than the
+<code>validate</code> run it is compared with, so part of its gain is load; the other two seeds were not run because the lab
+credit ran out. The seed-11 <code>off</code> run is from an earlier deployment with 1.24–1.31× faster workers and is not
+compared. Uploads were measured on a laptop with no memory limit, so an out-of-memory failure of the 1 GB API task on AWS
+is inferred, not measured. The queued-work counter that <code>backlog</code> reads is never decremented for a job that
+never ends. Figure 5.</p>
+
+<h2>7. Phase 6: task shape at a fixed budget (Anton)</h2>
 
 <p><b class="k">Purpose and tradeoff.</b> Decide how to cut a fixed budget into tasks. Many small tasks isolate jobs and lose little when one dies; a few large tasks share CPU and memory better but concentrate risk. <b class="k">Methodology.</b> The same 4 vCPU and 16 GB cut three ways, one run each on the Phase 4 trace (58 jobs,
 42 GB, seed 11), with memory-budget concurrency: a task starts a job only if its predicted memory and disk fit.</p>
@@ -142,9 +170,9 @@ converted to all three formats in every shape, in 279–1188 s depending on how 
 the largest tasks the account allows and cap jobs per task by CPU as well as memory. <b class="k">Limits.</b> One seed and
 one run per shape. *The 8-task run is INCOMPLETE: its large p95 leaves out the two slowest jobs. The planned single
 4 vCPU task is denied by the lab, so 2 vCPU is the largest shape tested. Chaos was off, so the cost of losing one of only
-two tasks was not measured. No prediction was written. Figure 5.</p>
+two tasks was not measured. No prediction was written. Figure 6.</p>
 
-<h2>7. Phase 7: autoscaling (Anton)</h2>
+<h2>8. Phase 7: autoscaling (Anton)</h2>
 
 <p><b class="k">Purpose and tradeoff.</b> Find out whether scaling the pool with demand beats holding it at its maximum. Scaling saves worker time in quiet periods but reacts late to a burst, and scaling in can kill work in progress. <b class="k">Methodology.</b> One burst trace (145 jobs, 86 GB, three bursts of 44–54 jobs about five minutes apart,
 seed 11), five runs: a fixed pool of 4, and an autoscaler from 1 to 4 tasks on three signals (CPU, queued messages per
@@ -172,16 +200,16 @@ task for bursts this size. <b class="k">Limits.</b> One seed and one run per pol
 policy for the first 45 minutes and still differ (903 s against 1121 s), which is as wide as the gap between signals, so
 the signals cannot be ranked. One cooldown and one minimum were tried. The trace offers more than 4 tasks can convert, so
 it favours the fixed pool; longer quiet periods would favour scaling. Cost is compared as worker time, because each cost
-row also covers that run's deploy and verification. No prediction was written. Figure 6.</p>
+row also covers that run's deploy and verification. No prediction was written. Figure 7.</p>
 
-<h2>8. What was not run</h2>
+<h2>9. What was not run</h2>
 
-<p>Phase 5 (upload modes and admission control) is built and merged but has no AWS runs, so it has no summary here; the
-<code>p9-best</code> traces contain no uploads or oversized inputs, so those knobs are inert in the headline. Phase 8
+<p>In Phase 5, <code>backlog</code> admission on seeds 22 and 33 and the upload comparison on AWS were not run: the lab
+credit ran out. Phase 8
 (splitting large inputs, speculative retries), streaming input and tuned GDAL settings were not built; Terraform refuses
-those values. The headline's "after" is therefore a fixed-size system: autoscaling is measured on its own in Phase 7.</p>
+those values. The headline's "after" is therefore a fixed-size system with admission off: autoscaling and admission are measured on their own in Phases 7 and 5.</p>
 
-<h2>9. Cost</h2>
+<h2>10. Cost</h2>
 
 <p>From <code>results/costs.csv</code>, one row per run: Fargate vCPU-hours and GB-hours plus load-balancer hours over the
 run's window, at list prices. The Learner Lab does not expose billing, so these are estimates.</p>
@@ -196,8 +224,9 @@ run's window, at list prices. The Learner Lab does not expose billing, so these 
 <figure><img src="../../results/figures/p2-size-wall-rss.png" alt=""><figcaption><b>Figure 2.</b> Phase 2: wall time and peak memory against input size, per output format.</figcaption></figure>
 <figure><img src="../../results/figures/p3-lease-duplicates-recovery.png" alt=""><figcaption><b>Figure 3.</b> Phase 3: duplicates per run (left) and restart delay per lost attempt (right), by lease mode.</figcaption></figure>
 <figure><img src="../../results/figures/p4-small-cdf.png" alt=""><figcaption><b>Figure 4.</b> Phase 4: small-job turnaround, one line per run. Lines group by seed more than by policy; small-first is furthest left on the busiest seed.</figcaption></figure>
-<figure><img src="../../results/figures/p6-shape-throughput-p95.png" alt=""><figcaption><b>Figure 5.</b> Phase 6: throughput and small-job p95 per task shape at a fixed budget.</figcaption></figure>
-<figure class="tall"><img src="../../results/figures/p7-scaling-tasks-queue.png" alt=""><figcaption><b>Figure 6.</b> Phase 7: running worker tasks (line) and queued jobs (area) over time, one panel per policy.</figcaption></figure>
+<figure><img src="../../results/figures/p5-admission-s11.png" alt=""><figcaption><b>Figure 5.</b> Phase 5: queued jobs and accepted-job p95 turnaround over time on seed 11, by admission mode. The <code>off</code> run is from the faster Dec 8 stack.</figcaption></figure>
+<figure><img src="../../results/figures/p6-shape-throughput-p95.png" alt=""><figcaption><b>Figure 6.</b> Phase 6: throughput and small-job p95 per task shape at a fixed budget.</figcaption></figure>
+<figure class="tall"><img src="../../results/figures/p7-scaling-tasks-queue.png" alt=""><figcaption><b>Figure 7.</b> Phase 7: running worker tasks (line) and queued jobs (area) over time, one panel per policy.</figcaption></figure>
 </div>
 
 </body>

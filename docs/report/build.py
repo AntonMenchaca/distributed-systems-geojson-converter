@@ -30,6 +30,7 @@ PHASES = [
     ("p2", "Phase 2: profiling"),
     ("p3", "Phase 3: failure handling"),
     ("p4", "Phase 4: scheduling"),
+    ("p5", "Phase 5: admission"),
     ("p6", "Phase 6: task shape"),
     ("p7", "Phase 7: autoscaling"),
     ("p9", "p9-best and its smoke run"),
