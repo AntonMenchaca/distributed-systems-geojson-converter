@@ -123,6 +123,29 @@ def cut(src: Path, out: Path, n: int) -> Path:
     return out
 
 
+def repeat_to(src: Path, out: Path, target_bytes: int) -> Path:
+    """Write src's features as a FeatureCollection, one per line, starting over at the first
+    feature until the file reaches target_bytes. Streams, so any size fits in memory."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    size = len(HEADER) + len(FOOTER) + 1
+    written = 0
+    with out.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(HEADER)
+        while size < target_bytes:
+            before = written
+            for s in feature_lines(src):
+                piece = (",\n" if written else "") + s
+                f.write(piece)
+                size += len(piece.encode("utf-8"))
+                written += 1
+                if size >= target_bytes:
+                    break
+            if written == before:
+                raise ValueError(f"{src} has no features to repeat")
+        f.write("\n" + FOOTER)
+    return out
+
+
 def to_seq(src: Path, out: Path, n: int | None = None) -> Path:
     """Write features as GeoJSONSeq: one feature per line, no wrapper (newline-delimited)."""
     out.parent.mkdir(parents=True, exist_ok=True)
