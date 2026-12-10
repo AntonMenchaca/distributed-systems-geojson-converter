@@ -1,0 +1,2 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+POST,POST /jobs error,CatchResponseError('HTTP 500'),1,2026-12-09T19:05:45Z,2026-12-09T19:05:45Z

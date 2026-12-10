@@ -17,8 +17,11 @@ Merged on `main`:
 - The run harness (`scripts/run.sh`, samplers, collection, verification, cost rows, analysis) and the Terraform stack.
 - Memory-budget concurrency (`WORKER_CONCURRENCY=mem-budget`, `one`) and the per-pool queued-work counter that backlog admission and the autoscaler read (`jobstore.QueuedWork`).
 - Phase 1 baseline runs (`results/p1/p1-base-anton-s{11,22,33}`) and Phase 2 profiling runs (`results/p2/`), with `config/estimates.json` v1 fitted from them.
+- Graceful shutdown with scale-in protection (`SHUTDOWN_MODE=drain`).
 
-Built but not merged yet: the autoscaler (`SCALER` other than `fixed`, branch `feat/7.2-autoscaler`) and `SHUTDOWN_MODE=drain` (PR #85).
+Built on branch `feat/7.2-autoscaler`, not merged yet:
+
+- The autoscaler (`SCALER` other than `fixed`, `SCALER_COOLDOWN`): `autoscaler/`, `terraform/autoscaler.tf`. Run it with `SHUTDOWN_MODE=drain`, so scale-in never stops a task with a job running. Its maximum is capped by `fargate_vcpu_cap` (5 vCPU, from `docs/decisions/003-learner-lab-limits.md`). Tested offline and locally with `ECS_MODE=log` (`results/local-autoscaler-1`); not yet run on AWS.
 
 Not built yet: `ADMISSION`, `GDAL_PROFILE=tuned`, `SHP_LIMIT_MODE`, `INPUT_MODE=stream`, `SPLIT_K` above 1 and `SPECULATE`. Terraform rejects these values at plan, naming the step that builds them. The `p9-best` row of the report is still empty.
 
@@ -34,7 +37,7 @@ flowchart LR
   pool -->|"lease, fenced claim and commit"| ddb
   ds[("S3 datasets/")] -->|"input"| pool
   pool -->|"outputs/&lt;run&gt;/&lt;job_id&gt;/..."| out[("S3 outputs/")]
-  scaler["Autoscaler (planned)"] -.->|"reads queued-work counter"| ddb
+  scaler["Autoscaler<br/>ECS Fargate, 0.25 vCPU"] -.->|"reads queued-work counter"| ddb
   scaler -.->|"desired count"| pool
   api -.-> obs["Observability<br/>local: Prometheus + Grafana<br/>AWS: CloudWatch Logs, Container Insights"]
   pool -.-> obs
@@ -44,7 +47,7 @@ flowchart LR
 - Workers receive a message, claim the job in DynamoDB, download the input from S3, run `ogr2ogr`, upload one output object, and commit. Lease, claim and commit behaviour are set by `LEASE_MODE` and `COMMIT_MODE`.
 - With `DLQ_MAX_RECEIVES` above 0, each queue gets a dead-letter queue; with `ERROR_CLASSIFY=gdal`, permanent GDAL errors mark the job `FAILED` instead of retrying.
 - The queued-work counter is one item per queue in the jobs table (`job_id` = `queued_work#<queue>`, e.g. `queued_work#jobs-small`). The API adds a job's `est_work_s` before it sends the message; the job's terminal write (commit, or a permanent failure) takes it off in the same transaction. Read it with `jobstore.QueuedWork(ctx, queue)`; it counts running jobs as well as queued ones.
-- The autoscaler is not on `main` yet (branch `feat/7.2-autoscaler`); the dashed lines show where it sits.
+- With `SCALER` other than `fixed`, one autoscaler task sets each pool's desired count every 10 s from its signal (CPU, memory, queue depth, or the queued-work counter) and writes its decisions to `s3://<bucket>/scaling/`, which `tools/collect.py --scaling-out` joins into the run's `scaling.csv`. `SCALER=native` uses ECS target tracking instead and deploys no autoscaler.
 - Locally, Prometheus scrapes the API's `/metrics` and Grafana shows it. On AWS, every service logs to CloudWatch (`/ecs/<service>`) and the cluster has Container Insights on, which `run.sh` reads into `resources.csv`.
 
 ## Repo layout
@@ -54,6 +57,7 @@ flowchart LR
 | `api/` | Go API (Gin): submit, status, uploads, routing | Ikwo |
 | `worker/` | Go worker: claim, lease, run `ogr2ogr`, upload, commit | Samuel |
 | `jobstore/` | Go package: every job-record write to DynamoDB | Samuel |
+| `autoscaler/` | Go autoscaler (`SCALER`): reads a signal per pool, sets each ECS service's desired count | Anton |
 | `tools/` | Python: datasets, traces, run harness, samplers, collection, verification, cost, analysis | all |
 | `locust/` | Locust file for open-loop trace replay | all |
 | `terraform/` | AWS stack (network, ALB, ECS, SQS, DynamoDB, S3, ECR, logs) | Anton |

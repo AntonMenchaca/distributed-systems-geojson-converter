@@ -1,0 +1,2 @@
+2026-12-07T20:00:37.489Z time limit: 18 jobs not terminal 900 s after the trace ended
+The stack is still deployed. Rerun under a new run name, or `terraform destroy` before the session ends.

@@ -1,0 +1,27 @@
+{
+  "run_id": "local-p9best-1",
+  "phase": "local",
+  "owner": null,
+  "account_prefix": "local",
+  "git_sha": "e4dbd744eb85da07ebfb2a280f6572cef56374e2",
+  "gdal_version": "3.13.3",
+  "trace_file": "traces/local-fail-s11.csv",
+  "seed": null,
+  "knobs": {
+    "COMMIT_MODE": "fenced",
+    "ERROR_CLASSIFY": "gdal",
+    "GDAL_PROFILE": "defaults",
+    "LEASE_MODE": "heartbeat",
+    "QUEUE_LAYOUT": "by-size",
+    "SCHED_POLICY": "small-first",
+    "SHUTDOWN_MODE": "ignore",
+    "UPLOAD_MODE": "proxy-buffer",
+    "WORKER_CONCURRENCY": "fixed-4"
+  },
+  "task_defs": {
+    "api": "sha256:cdc350d3aecd1fbc4e3a925ea42eb0da86b480523056dcdf63114a31067dde71",
+    "worker": "sha256:2334063bf384e98a530a4000f132e4923d0a35b2b398df8fe534d6e7c98af836"
+  },
+  "started_at": "2026-12-05T14:31:50.609Z",
+  "estimates_version": "v1"
+}

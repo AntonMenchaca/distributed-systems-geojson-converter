@@ -1,0 +1,17 @@
+{
+  "version": "v0",
+  "passed": false,
+  "complete": false,
+  "unfinished": [
+    "418f1671-30ee-4380-81a7-324e89d19a74",
+    "95d552cd-859c-4dda-b7a6-6e64063aa8e2"
+  ],
+  "jobs": 145,
+  "checked": 143,
+  "status_counts": {
+    "SUCCEEDED": 143,
+    "RUNNING": 2
+  },
+  "failures": [],
+  "run_id": "p7-msgs-anton-s11"
+}
