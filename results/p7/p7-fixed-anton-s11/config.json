@@ -1,0 +1,38 @@
+{
+  "run_id": "p7-fixed-anton-s11",
+  "phase": "p7",
+  "owner": "anton",
+  "account_prefix": "gc-anton",
+  "git_sha": "3374a429eee815040d32a5c0b594405cf530811f",
+  "gdal_version": "3.13.3",
+  "trace_file": "traces/burst-s11.csv",
+  "seed": 11,
+  "knobs": {
+    "ADMISSION": "off",
+    "COMMIT_MODE": "fenced",
+    "DLQ_MAX_RECEIVES": "5",
+    "ERROR_CLASSIFY": "gdal",
+    "GDAL_PROFILE": "defaults",
+    "INPUT_MODE": "download",
+    "LEASE_MODE": "heartbeat",
+    "POOL_LAYOUT": "shared",
+    "QUEUE_LAYOUT": "by-size",
+    "SCALER": "fixed",
+    "SCALER_COOLDOWN": "none",
+    "SCHED_POLICY": "small-first",
+    "SHP_LIMIT_MODE": "none",
+    "SHUTDOWN_MODE": "drain",
+    "SPECULATE": "off",
+    "SPLIT_K": "1",
+    "TASK_SHAPE": "4x1-4-20gb",
+    "UPLOAD_MODE": "presigned",
+    "WORKER_CONCURRENCY": "fixed-4",
+    "WORKER_IMAGE": "gdal-full"
+  },
+  "task_defs": {
+    "api": "arn:aws:ecs:us-east-1:148831131433:task-definition/gc-anton-api-task:7",
+    "worker": "arn:aws:ecs:us-east-1:148831131433:task-definition/gc-anton-worker-task:7"
+  },
+  "started_at": "2026-12-07T17:53:07.618Z",
+  "estimates_version": "v1"
+}

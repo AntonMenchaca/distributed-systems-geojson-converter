@@ -210,10 +210,6 @@ variable "scaler" {
     condition     = contains(["fixed", "cpu", "memory", "backlog-msgs", "backlog-work", "native"], var.scaler)
     error_message = "scaler: fixed, cpu, memory, backlog-msgs, backlog-work or native."
   }
-  validation {
-    condition     = var.scaler == "fixed"
-    error_message = "scaler: only fixed is implemented so far."
-  }
 }
 
 variable "scaler_cooldown" {
@@ -224,8 +220,66 @@ variable "scaler_cooldown" {
     error_message = "scaler_cooldown: none or out=<s>,in=<s>,band=<fraction>."
   }
   validation {
-    condition     = var.scaler_cooldown == "none"
-    error_message = "scaler_cooldown: only none is implemented so far."
+    # The band is a fraction below 1 (the autoscaler refuses anything else at startup).
+    condition     = var.scaler_cooldown == "none" || try(tonumber(regex("band=([0-9.]+)$", var.scaler_cooldown)[0]) < 1, false)
+    error_message = "scaler_cooldown: band is a fraction below 1."
+  }
+}
+
+# SCALER's settings (knobs.md, the SCALER row): the same for every pool, held constant
+# across the scaler comparison runs. Ignored with scaler = fixed.
+variable "scaler_min" {
+  description = "SCALER: fewest tasks per worker pool"
+  type        = number
+  default     = 1
+  validation {
+    condition     = var.scaler_min >= 1 && floor(var.scaler_min) == var.scaler_min
+    error_message = "scaler_min: a whole number >= 1."
+  }
+}
+
+variable "scaler_max" {
+  description = "SCALER: most tasks per worker pool. The pools' tasks at this count, plus the API and the 0.25 vCPU autoscaler, must fit in fargate_vcpu_cap. Default 4: p1-base's 4 x 1 vCPU, the most shown to run in the lab (docs/decisions/003-learner-lab-limits.md). p9-best sets 4 with 1 vCPU tasks in its tfvars, so it never uses more than the baseline it is compared with."
+  type        = number
+  default     = 4
+  validation {
+    condition     = var.scaler_max >= var.scaler_min && floor(var.scaler_max) == var.scaler_max
+    error_message = "scaler_max: a whole number >= scaler_min."
+  }
+  validation {
+    # Only a scaler that changes counts can exceed the cap; fixed ignores scaler_max.
+    condition     = var.scaler == "fixed" || (var.pool_layout == "split" ? 2 : 1) * var.scaler_max * var.worker_cpu / 1024 + var.api_count * var.api_cpu / 1024 + (var.scaler == "native" ? 0 : 0.25) <= var.fargate_vcpu_cap
+    error_message = "scaler_max: ${var.pool_layout == "split" ? 2 : 1} pool(s) x ${var.scaler_max} tasks x ${var.worker_cpu / 1024} vCPU, plus the API (${var.api_count * var.api_cpu / 1024} vCPU)${var.scaler == "native" ? "" : " and the autoscaler (0.25 vCPU)"}, is more than fargate_vcpu_cap (${var.fargate_vcpu_cap} vCPU)."
+  }
+}
+
+variable "fargate_vcpu_cap" {
+  description = "Wiring, not a knob: the most Fargate vCPU a stack may reach when SCALER scales (workers at scaler_max, API, autoscaler). The lab role cannot read the Fargate quota; 4.5 vCPU (4 x 1 vCPU workers and the API) is the most shown to run (docs/decisions/003-learner-lab-limits.md, check 1). 5 leaves room for the autoscaler beside that. Raise it only after a short run shows that many tasks starting."
+  type        = number
+  default     = 5
+  validation {
+    condition     = var.fargate_vcpu_cap > 0
+    error_message = "fargate_vcpu_cap: a number of vCPU > 0."
+  }
+}
+
+variable "scaler_target" {
+  description = "SCALER: per-task value the signal is steered to; null = the signal's default (cpu 60 %, memory 70 %, backlog-msgs 4 messages, backlog-work 1 drain time; native 60 % CPU)"
+  type        = number
+  default     = null
+  validation {
+    condition     = var.scaler_target == null || try(var.scaler_target > 0, false)
+    error_message = "scaler_target: a number > 0, or null for the signal's default."
+  }
+}
+
+variable "scaler_drain_s" {
+  description = "SCALER=backlog-work: seconds one task should take to drain its share of the queued work"
+  type        = number
+  default     = 300
+  validation {
+    condition     = var.scaler_drain_s > 0
+    error_message = "scaler_drain_s: a number of seconds > 0."
   }
 }
 
