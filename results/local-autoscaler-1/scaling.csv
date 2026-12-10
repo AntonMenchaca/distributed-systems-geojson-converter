@@ -1,0 +1,39 @@
+ts,pool,service,signal,value,target,current,running,desired_raw,desired_clamped,desired,action,reason
+2026-12-05T14:45:27.348Z,worker,worker,backlog-work,0,1,1,1,0,1,1,none,at desired
+2026-12-05T14:45:28.955Z,worker,worker,backlog-msgs,0,4,1,1,0,1,1,none,at desired
+2026-12-05T14:45:37.355Z,worker,worker,backlog-work,0,1,1,1,0,1,1,none,at desired
+2026-12-05T14:45:38.963Z,worker,worker,backlog-msgs,0,4,1,1,0,1,1,none,at desired
+2026-12-05T14:45:47.357Z,worker,worker,backlog-work,0,1,1,1,0,1,1,none,at desired
+2026-12-05T14:45:48.962Z,worker,worker,backlog-msgs,0,4,1,1,0,1,1,none,at desired
+2026-12-05T14:45:57.357Z,worker,worker,backlog-work,7.454850730908203,1,1,1,8,8,8,out,raw 8
+2026-12-05T14:45:58.963Z,worker,worker,backlog-msgs,40,4,1,1,10,10,10,out,raw 10
+2026-12-05T14:46:07.357Z,worker,worker,backlog-work,0.9318563413635254,1,8,8,8,8,8,none,at desired
+2026-12-05T14:46:08.963Z,worker,worker,backlog-msgs,4,4,10,10,10,10,10,none,at desired
+2026-12-05T14:46:17.357Z,worker,worker,backlog-work,0.9318563413635254,1,8,8,8,8,8,none,at desired
+2026-12-05T14:46:18.953Z,worker,worker,backlog-msgs,4,4,10,10,10,10,10,none,at desired
+2026-12-05T14:46:27.356Z,worker,worker,backlog-work,0.9318563413635254,1,8,8,8,8,8,none,at desired
+2026-12-05T14:46:28.961Z,worker,worker,backlog-msgs,4,4,10,10,10,10,10,none,at desired
+2026-12-05T14:46:37.353Z,worker,worker,backlog-work,0.9318563413635254,1,8,8,8,8,8,none,at desired
+2026-12-05T14:46:38.962Z,worker,worker,backlog-msgs,4,4,10,10,10,10,10,none,at desired
+2026-12-05T14:46:47.356Z,worker,worker,backlog-work,0.9318563413635254,1,8,8,8,8,8,none,at desired
+2026-12-05T14:46:48.954Z,worker,worker,backlog-msgs,4,4,10,10,10,10,10,none,at desired
+2026-12-05T14:46:57.355Z,worker,worker,backlog-work,0.9318563413635254,1,8,8,8,8,8,none,at desired
+2026-12-05T14:46:58.961Z,worker,worker,backlog-msgs,4,4,10,10,10,10,10,none,at desired
+2026-12-05T14:47:07.355Z,worker,worker,backlog-work,0.41710950114440914,1,8,8,4,4,4,in,raw 4
+2026-12-05T14:47:08.961Z,worker,worker,backlog-msgs,2,4,10,10,5,5,5,in,raw 5
+2026-12-05T14:47:17.352Z,worker,worker,backlog-work,0,1,4,4,0,1,4,hold,"in cooldown: 10s since last change, need 60s"
+2026-12-05T14:47:18.960Z,worker,worker,backlog-msgs,0,4,5,5,0,1,5,hold,"in cooldown: 10s since last change, need 60s"
+2026-12-05T14:47:27.344Z,worker,worker,backlog-work,0,1,4,4,0,1,4,hold,"in cooldown: 20s since last change, need 60s"
+2026-12-05T14:47:28.951Z,worker,worker,backlog-msgs,0,4,5,5,0,1,5,hold,"in cooldown: 20s since last change, need 60s"
+2026-12-05T14:47:37.353Z,worker,worker,backlog-work,0,1,4,4,0,1,4,hold,"in cooldown: 30s since last change, need 60s"
+2026-12-05T14:47:38.960Z,worker,worker,backlog-msgs,0,4,5,5,0,1,5,hold,"in cooldown: 30s since last change, need 60s"
+2026-12-05T14:47:47.353Z,worker,worker,backlog-work,0,1,4,4,0,1,4,hold,"in cooldown: 40s since last change, need 60s"
+2026-12-05T14:47:48.959Z,worker,worker,backlog-msgs,0,4,5,5,0,1,5,hold,"in cooldown: 40s since last change, need 60s"
+2026-12-05T14:47:57.352Z,worker,worker,backlog-work,0,1,4,4,0,1,4,hold,"in cooldown: 50s since last change, need 60s"
+2026-12-05T14:47:58.960Z,worker,worker,backlog-msgs,0,4,5,5,0,1,5,hold,"in cooldown: 50s since last change, need 60s"
+2026-12-05T14:48:07.352Z,worker,worker,backlog-work,0,1,4,4,0,1,4,hold,"in cooldown: 60s since last change, need 60s"
+2026-12-05T14:48:08.959Z,worker,worker,backlog-msgs,0,4,5,5,0,1,1,in,raw 0
+2026-12-05T14:48:17.347Z,worker,worker,backlog-work,0,1,4,4,0,1,1,in,raw 0
+2026-12-05T14:48:18.956Z,worker,worker,backlog-msgs,0,4,1,1,0,1,1,none,at desired
+2026-12-05T14:48:27.351Z,worker,worker,backlog-work,0,1,1,1,0,1,1,none,at desired
+2026-12-05T14:48:28.958Z,worker,worker,backlog-msgs,0,4,1,1,0,1,1,none,at desired

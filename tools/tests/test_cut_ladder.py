@@ -6,6 +6,19 @@ import pytest
 import cut_ladder
 
 
+def test_repeat_to_reaches_target_and_stays_valid(tmp_path):
+    import json
+    src = tmp_path / "src.geojson"
+    feats = [json.dumps({"type": "Feature", "properties": {"i": i},
+                         "geometry": {"type": "Point", "coordinates": [i, i]}}, separators=(",", ":")) for i in range(3)]
+    src.write_text(cut_ladder.HEADER + ",\n".join(feats) + "\n" + cut_ladder.FOOTER, encoding="utf-8")
+    out = cut_ladder.repeat_to(src, tmp_path / "big.geojson", 2_000)
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert out.stat().st_size >= 2_000 and len(data["features"]) > 3
+    assert [f["properties"]["i"] for f in data["features"][:4]] == [0, 1, 2, 0]  # starts over
+    assert cut_ladder.measure(out)["features"] == len(data["features"])
+
+
 def write_footprints(path, n):
     """A file in the Microsoft layout: wrapper lines, then one 5-vertex polygon per line."""
     lines = ["{", '  "type":"FeatureCollection",', '  "features":', "  ["]

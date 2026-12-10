@@ -46,8 +46,19 @@ output "worker_service_names" {
 }
 
 output "task_definitions" {
-  description = "Recorded in each run's config.json as task_defs: api plus one entry per worker pool"
-  value       = merge({ api = module.api.task_definition_arn }, { for k, m in module.worker : k => m.task_definition_arn })
+  description = "Recorded in each run's config.json as task_defs: api, one entry per worker pool, and autoscaler when it runs"
+  value = merge({ api = module.api.task_definition_arn }, { for k, m in module.worker : k => m.task_definition_arn },
+  { for m in module.autoscaler : "autoscaler" => m.task_definition_arn })
+}
+
+output "autoscaler_service_name" {
+  description = "The autoscaler's service (SCALER = cpu, memory, backlog-msgs or backlog-work); null otherwise"
+  value       = try(module.autoscaler[0].service_name, null)
+}
+
+output "scaler_pools" {
+  description = "SCALER_POOLS the autoscaler reads: name:service:queue[+queue] per worker pool"
+  value       = local.scaler_pools
 }
 
 output "knobs" {

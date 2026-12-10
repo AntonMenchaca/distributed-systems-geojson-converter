@@ -1,0 +1,13 @@
+{
+  "version": "v0",
+  "passed": true,
+  "complete": true,
+  "unfinished": [],
+  "jobs": 145,
+  "checked": 145,
+  "status_counts": {
+    "SUCCEEDED": 145
+  },
+  "failures": [],
+  "run_id": "p7-fixed-anton-s11"
+}

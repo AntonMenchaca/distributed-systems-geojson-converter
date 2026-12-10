@@ -1,0 +1,6 @@
+timestamp,event,task_id
+2026-12-05T14:31:52.588Z,start,
+2026-12-05T14:31:52.610Z,replay_start,
+2026-12-05T14:36:56.795Z,replay_end,
+2026-12-05T14:38:07.669Z,all_terminal,
+2026-12-05T14:38:46.839Z,end,

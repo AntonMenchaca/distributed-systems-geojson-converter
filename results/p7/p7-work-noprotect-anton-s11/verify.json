@@ -1,0 +1,20 @@
+{
+  "version": "v0",
+  "passed": false,
+  "complete": false,
+  "unfinished": [
+    "e5716dbe-b42d-455b-9bce-1750d71980dc",
+    "83d8fff3-c1b4-449d-b8ba-6354fddfa77e",
+    "36f52052-f0ec-4589-b0d0-ac851b0a195d",
+    "72d0ac92-0c17-454d-bfb7-2f6cb3bc540a",
+    "dee44b8d-afc9-426f-a3fa-1c9706f58757"
+  ],
+  "jobs": 145,
+  "checked": 140,
+  "status_counts": {
+    "SUCCEEDED": 140,
+    "RUNNING": 5
+  },
+  "failures": [],
+  "run_id": "p7-work-noprotect-anton-s11"
+}

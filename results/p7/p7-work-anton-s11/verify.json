@@ -1,0 +1,19 @@
+{
+  "version": "v0",
+  "passed": false,
+  "complete": false,
+  "unfinished": [
+    "72306557-7b82-49fa-8a04-4922e25a352a",
+    "e6ad6fa8-e40d-4d0f-b65c-25199dcba0dc",
+    "27e8ed97-b7c8-495d-9900-26a939b1a500"
+  ],
+  "jobs": 145,
+  "checked": 142,
+  "status_counts": {
+    "SUCCEEDED": 142,
+    "RUNNING": 2,
+    "QUEUED": 1
+  },
+  "failures": [],
+  "run_id": "p7-work-anton-s11"
+}
