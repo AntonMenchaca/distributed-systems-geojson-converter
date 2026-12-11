@@ -1,0 +1,24 @@
+{
+  "version": "v0",
+  "passed": false,
+  "complete": false,
+  "unfinished": [
+    "781db89d-7202-4081-9901-1bb1a68fe118",
+    "181f230a-7b68-4928-9bbe-af75ff0d9d52"
+  ],
+  "jobs": 59,
+  "checked": 56,
+  "status_counts": {
+    "SUCCEEDED": 56,
+    "RUNNING": 2,
+    "FAILED": 1
+  },
+  "failures": [
+    {
+      "job_id": "f2b61e96-c282-4604-b742-681cec3e7447",
+      "check": "known_input",
+      "input_key": "datasets/p6.geojson"
+    }
+  ],
+  "run_id": "p9-smoke-dlq5-anton-s11"
+}
