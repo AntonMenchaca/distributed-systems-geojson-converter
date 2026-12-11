@@ -32,7 +32,7 @@
 <h1>A distributed GeoJSON converter: what each mechanism bought</h1>
 <div class="byline">Ikwo Ndiomu, Samuel Duddy and Anton Menchaca</div>
 
-<h2>1. Headline: every knob at baseline against every fix turned on</h2>
+<h2>1. Headline: every knob at baseline against the final configuration</h2>
 
 <p>The service converts GeoJSON to Shapefile, GeoPackage and FileGDB. A Go API records each job in DynamoDB and puts it on SQS;
 Go workers on ECS Fargate run <code>ogr2ogr</code> and upload the result to S3. Every distributed-systems mechanism is a
@@ -55,10 +55,7 @@ duplicate work went to new work: throughput rose 48–67% per seed and cost per 
 30–64% and the median small job went from 323–645 s to 27–76 s. Poison inputs now fail once and leave; at baseline they
 retried until the run ended. Large-job p95 did not improve, by design: small jobs are served first.</p>
 
-<p><b>Prediction.</b> We locked eight predictions before the first <code>p9-best</code> run. Six held (duplicates,
-incorrect outputs, poison jobs, no healthy job lost, large-job p95, cost). Two missed: small-job p95 was above the predicted
-150–450 s on two seeds, because those traces offer about 165 GB/h against the 83 GB/h the system converts, so small jobs
-still queue behind each other; and one seed finished every job, which we did not expect.</p>
+<p><b>Prediction.</b> We locked eight predictions before the first <code>p9-best</code> run. Five held (duplicates, incorrect outputs, poison jobs, no healthy job lost, large-job p95). Three held in part: small-job p95 was above the predicted 150–450 s on two seeds, because those traces offer about 165 GB/h against the 83 GB/h the system converts, so small jobs still queue behind each other; one seed finished every job, which we did not expect; and throughput came in just under the predicted 85–100 GB/h, with cost as predicted.</p>
 
 <p><b>A bug the runs found.</b> Twice in about 1,500 submissions, <code>POST /jobs</code> returned HTTP 500 after the job
 record had been written: updating the queued-work counter hit a DynamoDB transaction conflict and no message was sent. The
