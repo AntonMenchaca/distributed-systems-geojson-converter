@@ -405,6 +405,47 @@ Findings for the counter (step 7.1) and admission (step 5.2):
 - **Counter leak:** a job that never reaches a terminal state (here, the killed `p5` job) leaves its predicted work in the counter for good (819.29 s), which makes `backlog` predict longer waits from then on. Nothing corrects it; a lease or heartbeat-based correction would.
 - **Fixed worker counts:** `ADMISSION=backlog` reads `WORKER_COUNT` from its environment, so with an autoscaler it would use the configured count, not the running one.
 
+# Phase 6 runs (step 6.2-C)
+
+Three runs in `gc-anton`, seed 11, on the Phase 4 trace `traces/p4-mixed-r2-s11.csv` (58 jobs, 42.2 GB of input, 30 minutes of arrivals, no chaos). Every run has the same total budget, 4 vCPU and 16 GB, cut into a different number of worker tasks. The other knobs are the `p9-best` set with `WORKER_CONCURRENCY=mem-budget` (a task starts a job only if the job's predicted memory and disk fit in what the task has left), `ADMISSION=off`, 20 GB of disk per task, `estimates.json` v1 and `--drain-s 900`.
+
+## Phase 6 record
+
+| Run | Shape | Exit | Succeeded | Small p95 (s) | Large p95 (s) | GB/h | $/GB | Most jobs at once on one task | Peak job memory (MB) | Peak job disk (GB) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `p6-h8-anton-s11` | 8 × (0.5 vCPU, 2 GB) | 3 (INCOMPLETE) | 56 of 58 | 422.4 | 695.7* | 59.7 | 0.008 | 4 | 1045 | 7.4 |
+| `p6-m4-anton-s11` | 4 × (1 vCPU, 4 GB) | 0 (verified) | 58 of 58 | 321.2 | 1153.8 | 62.5 | 0.006 | 6 | 1054 | 7.4 |
+| `p6-v2-anton-s11` | 2 × (2 vCPU, 8 GB) | 0 (verified) | 58 of 58 | 228.2 | 642.0 | 76.4 | 0.005 | 5 | 1054 | 7.4 |
+
+No run had a failed job, a duplicate or an incorrect output, and every job ran exactly one attempt. \*The `p6-h8` large p95 covers 7 of its 9 large jobs. The other two (CA → fgdb and FL → shp) were still on their first attempt at the time limit, 24 and 16 minutes after they started, so the true figure is higher. Their final status was not captured before the stack was destroyed.
+
+The plan's largest shape, 1 × (4 vCPU, 16 GB), could not run: the Learner Lab denies that task definition (`ecs:RegisterTaskDefinition`, explicit deny in a service control policy), the same block the Phase 2 profiling met. `p6-v2` is the fallback and the largest shape tested.
+
+## Phase summary (6.3)
+
+Methodology: one run per shape, same trace, account, seed and code path (`main` at `799e619` plus results commits). Latency counts SUCCEEDED jobs only. "Small" and "large" are the trace's size classes under `estimates.json` v1: 49 small jobs and 9 large ones (full California and Florida). Chart: [`results/figures/p6-shape-throughput-p95.png`](results/figures/p6-shape-throughput-p95.png) (`tools/p6_shape_chart.py`), GB/h on the left and small-job p95 on the right, one bar per shape.
+
+Observations:
+
+- **Fewer, larger tasks did better on every measure.** From 8 small tasks to 2 large ones, throughput rose from 59.7 to 76.4 GB/h (+28%), small-job p95 fell from 422 s to 228 s (−46%) and the cost per GB fell from $0.008 to $0.005. The 2-task run was also the quickest to finish: every job was terminal 228 s after the last arrival, against 669 s for 4 tasks and not at all inside 900 s for 8.
+- **The reason is sharing, not memory.** Under `mem-budget` almost no job waited in the queue (median wait 0.1 s in every run); jobs waited on CPU inside a task instead. With 8 tasks the load spread unevenly: one task ran 4 jobs at once on half a vCPU while another never ran more than 1. Average worker CPU use was 32% with 8 tasks, 38% with 4 and 56% with 2, so the larger tasks put more of the same 4 vCPU to work. This is the pooling effect Phase 4 saw for split pools, at the level of a task.
+- **Memory never bound.** The largest job peaked at about 1.05 GB of memory and 7.4 GB of disk in every shape, and no task was stopped for memory, even at 2 GB per task. For this catalog the memory budget is not the limiting resource; CPU is.
+- **Largest job per format.** Full California (3.6 GB of GeoJSON) converted to all three formats in every shape:
+
+| Shape | CA → gpkg (3.0 GB out) | CA → shp (1.0 GB out) | CA → fgdb (0.7 GB out) |
+|---|---|---|---|
+| 8 × (0.5 vCPU, 2 GB) | 545 s, 695 s | 601 s, 628 s | 472 s, 696 s; a third unfinished after 24 min |
+| 4 × (1 vCPU, 4 GB) | 330 s, 1188 s | 471 s, 922 s | 279 s, 801 s, 1103 s |
+| 2 × (2 vCPU, 8 GB) | 492 s, 539 s | 392 s, 643 s | 279 s, 321 s, 483 s |
+
+  Times are processing time per job. The spread within one cell (279 s to 1103 s for the same conversion) is how many other jobs shared the task's CPU at the time, which is why the 4-task run has the worst large p95 of the three: one of its tasks ran 6 jobs at once.
+
+Outcome: **`p9-best` stays at 4 × (1 vCPU, 4 GB), and the shape these runs favour is 2 × (2 vCPU, 8 GB).** `p9-best` has to match the `p1-base` budget and shape for the before-and-after comparison, and it was assembled and run before these Phase 6 runs. If the pool were re-cut for production, these runs say to use the fewest, largest tasks the account allows (here 2 vCPU and 8 GB), keep `mem-budget`, and cap the jobs per task by CPU as well as memory, since memory alone let 6 jobs share one vCPU.
+
+Prediction versus result: none. No prediction was written before these runs, so the Outcome is read off the measurements.
+
+Limits: one seed and one run per shape, so differences of a few percent (59.7 against 62.5 GB/h) are within noise; the ordering of small-job p95 and of the 2-task run's throughput is the part to rely on. The 8-task run is INCOMPLETE, which flatters its large p95. Fewer tasks also means a larger share of the pool is lost when one task dies; these runs had chaos off and do not measure that. The trace's offered load (about 85 GB/h over 30 minutes) is above what any shape converted, so all three ran with a backlog.
+
 # Phase 7 runs (step 7.3-C)
 
 Five runs in `gc-anton`, seed 11, on one burst trace, `traces/burst-s11.csv`: 145 jobs and 85.9 GB of input in three bursts of about 3 minutes each (starting 300, 780 and 1260 s into the replay, 44–54 jobs per burst), with nothing in the first 5 minutes and about 5 minutes between bursts. No chaos. The knobs are the `p9-best` set (4 jobs per task, 1 vCPU and 4 GB per task) with only `SCALER` changed. The scaler runs use `SCALER_MIN=1`, `SCALER_MAX=4` and `SCALER_COOLDOWN=out=60,in=180,band=0.1`, with each signal's default target (CPU 60%, 4 queued messages per task, 1.0 for backlog-work). At most 4 worker tasks ran (4 vCPU, under the lab's cap of 5 that Terraform enforces). The code is the autoscaler branch (`feat/7.2-autoscaler`).
