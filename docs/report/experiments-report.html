@@ -10,7 +10,7 @@
   h2 { font-size: 11.5pt; margin: 9pt 0 3pt; border-bottom: 0.5pt solid #999; padding-bottom: 1pt; }
   p { margin: 0 0 4.5pt; text-align: justify; }
   .byline { font-size: 9pt; color: #444; margin-bottom: 6pt; }
-  table { border-collapse: collapse; width: 100%; margin: 3pt 0 6pt; font-size: 8.6pt; font-family: Helvetica, Arial, sans-serif; }
+  table { page-break-inside: avoid; border-collapse: collapse; width: 100%; margin: 3pt 0 6pt; font-size: 8.6pt; font-family: Helvetica, Arial, sans-serif; }
   th, td { border: 0.5pt solid #999; padding: 1.5pt 4pt; text-align: right; }
   th { background: #eee; }
   th:first-child, td:first-child { text-align: left; }
@@ -53,7 +53,7 @@ was still running, so 20–33 jobs per run were converted more than once, and a 
 outputs on any seed (the single "1" is an input with no expected feature count, not an error). Capacity that had gone to
 duplicate work went to new work: throughput rose 48–67% per seed and cost per GB fell by about a third. Small-job p95 fell
 30–64% and the median small job went from 323–645 s to 27–76 s. Poison inputs now fail once and leave; at baseline they
-retried until the run ended. Large-job p95 did not improve, by design: small jobs are served first.</p>
+retried until the run ended. Large-job p95 did not improve, by design: small jobs are served first; it rests on only 1–3 finished large jobs per baseline run and 3–5 per final run. Two first <code>p9-best</code> runs were replaced for harness faults (the laptop slept during verification; one submission failed on the client) and their folders are kept.</p>
 
 <p><b>Prediction.</b> We locked eight predictions before the first <code>p9-best</code> run. Five held (duplicates, incorrect outputs, poison jobs, no healthy job lost, large-job p95). Three held in part: small-job p95 was above the predicted 150–450 s on two seeds, because those traces offer about 165 GB/h against the 83 GB/h the system converts, so small jobs still queue behind each other; one seed finished every job, which we did not expect; and throughput came in just under the predicted 85–100 GB/h, with cost as predicted.</p>
 
@@ -66,9 +66,8 @@ hit it once more in about 870 submissions. It is not fixed. Chart: Figure 1.</p>
 
 <p>Every run goes through one harness (<code>scripts/run.sh</code>): it checks the stack is empty, replays a seeded trace
 with Locust, samples queues, tasks and resources, collects every job and attempt record, downloads and verifies every
-output, and appends a cost row. A results folder is never edited after its run; a failed run keeps its folder and the rerun
-gets a new name. Traces are generated from a fitted cost model (<code>config/estimates.json</code>) at a target load.
-"Small" and "large" are the trace's size classes (large is full Florida and California, 2.2 and 3.6 GB). Latency counts
+output, and appends a cost row. A results folder is never edited after its run; a failed run keeps its folder and the rerun gets a new name (two exceptions: the first heartbeat run has a cost row but no folder, and one local upload run was discarded). Traces are generated from a fitted cost model (<code>config/estimates.json</code>) at a target load.
+"Small" and "large" are the trace's size classes (large is California, 3.6 GB, to any format and Florida, 2.2 GB, to Shapefile; Florida to the other two formats is predicted under the threshold and counts as small). Latency counts
 jobs that succeeded. A duplicate is a job with more than one finished attempt. Runs stop 15 minutes after the last arrival
 unless stated, so one run fits a 4-hour AWS Learner Lab session; a run with jobs still unfinished then is marked
 INCOMPLETE and its latency covers finished jobs only. Predictions were written and locked before Phases 1, 2, 4, 5 and 9, and
@@ -85,19 +84,16 @@ output, up to 7.4 GB) is the resource that approaches the task's limit. One GDAL
 8× slower. The Shapefile 2 GB limit never bound, because the output is about 0.29× the input. <b class="k">Outcome.</b>
 The fitted model (v1) predicts convert time, memory, disk and output ratio per format, and every later trace and the
 memory-budget and backlog signals use it. <b class="k">Limits.</b> One repetition per cell and one task shape; the planned
-4 vCPU shape is blocked by the lab. The model was fitted with one job per task, so it understates time when jobs share a
-vCPU: Phase 4 measured whole-job time at about 1.8× the model. Streaming input was not built. Figure 2.</p>
+4 vCPU shape is blocked by the lab. The model covers conversion only, on a 2-vCPU task: on 1-vCPU workers Phase 4 measured conversion at 1.2× the model and the whole job (download, convert, package, upload) at 1.8×. Streaming input was not built. Figure 2.</p>
 
 <h2>4. Phase 3: correctness under failure (Samuel)</h2>
 
-<p><b class="k">Purpose and tradeoff.</b> Make outputs correct when workers crash, without losing jobs. A short fixed lease recovers a crashed job quickly but hands out running jobs twice; a long one avoids duplicates but leaves a crashed job waiting. Retrying forever never loses a job but never lets a poison input go. <b class="k">Methodology.</b> Six runs on one failure trace (seed 11, chaos on), each turning on one more knob: heartbeat
-lease, fenced commit, GDAL error classification with a dead-letter queue, memory-budget concurrency, graceful shutdown.
+<p><b class="k">Purpose and tradeoff.</b> Make outputs correct when workers crash, without losing jobs. A short fixed lease recovers a crashed job quickly but hands out running jobs twice; a long one avoids duplicates but leaves a crashed job waiting. Retrying forever never loses a job but never lets a poison input go. <b class="k">Methodology.</b> Six runs on seed 11. Four share one failure trace with chaos on, each turning on one more knob: heartbeat lease, fenced commit, memory-budget concurrency, graceful shutdown. GDAL error classification with a dead-letter queue ran on its own 114-job trace, and the sixth run is a memory probe without chaos.
 The baseline for comparison is the three <code>p1-base</code> runs. <b class="k">Observations.</b> The 30-second fixed
 lease produced 20, 33 and 21 duplicates; every heartbeat run produced 0, and 0 incorrect outputs. With the heartbeat lease
 all 42 attempts lost to a crash were restarted, after a median of 40 s. With the fixed lease only 13 of 32 were restarted
 (median 61 s); 11 were "covered" only because a duplicate happened to be running, and 8 never restarted. Error
-classification ended a poison job after 1 attempt instead of 17–23. A dead-letter threshold of 3 receives also lost 2
-healthy jobs that chaos had killed three times in a row. With graceful shutdown, a stopped task's in-flight job finished
+classification ended a poison job after 1 attempt instead of 17–23. A dead-letter threshold of 3 receives most likely also dead-lettered 2 healthy jobs that chaos had killed three times in a row (inferred from attempt counts and queue depth; the messages were not read). With graceful shutdown, a stopped task's in-flight job finished
 48 s after the stop signal and nothing was redelivered. <b class="k">Outcome.</b> Heartbeat lease, fenced commit, error
 classification, a dead-letter threshold of 5 and drain on shutdown. <b class="k">Limits.</b> One seed, and the baseline is
 from another account. Fenced commit is supported by design, not by these runs: no run put a stale worker in a position to
@@ -112,9 +108,7 @@ Under first-come-first-served the small-job median was 23 s but the p95 was 194 
 large one. Small-first cut the p95 to 129 s (−34%) with no measurable cost to large jobs. Split pools helped small jobs less
 (172 s) and were worst for large jobs (mean +20%), because two workers sat idle while large jobs queued. Weighted 3:1
 behaved like first-come-first-served: 15% of arrivals are large, so a quarter of the turns favours them.
-<b class="k">Outcome.</b> Two queues by size, small-first, one shared pool. <b class="k">Prediction.</b> The predicted
-direction held for every configuration; the size of the harm from split pools was overpredicted about 2.3×, and the
-weighted policy was predicted to land between the other two and did not. <b class="k">Limits.</b> 25 large jobs per
+<b class="k">Outcome.</b> Two queues by size, small-first, one shared pool. <b class="k">Prediction.</b> The prediction was revised on Dec 3, after the first run overloaded. Against the revision, the direction held for small-first and split pools; the harm from split pools was overpredicted about 2.3×; and the weighted policy, predicted to land between the other two, did not. <b class="k">Limits.</b> 25 large jobs per
 configuration, so large-job figures are means and medians only. Policy differences show only on the busiest seed;
 scheduling matters once jobs actually wait. Figure 4.</p>
 
@@ -123,7 +117,7 @@ scheduling matters once jobs actually wait. Figure 4.</p>
 <p><b class="k">Purpose and tradeoff.</b> Decide what the API should refuse. Accepting everything is simplest but lets in
 jobs that cannot succeed and lets the queue grow without bound; refusing costs the client a retry and depends on the
 predictions being right. <b class="k">Methodology.</b> Phase 4's first-come-first-served setup on an overload trace (1.5×
-the Phase 4 rate, 84–108 jobs in 30 minutes), with one 14 GB input that cannot fit a 20 GB task disk on seeds 11 and 33 and
+the Phase 4 rate, 84–108 jobs in 30 minutes, stopped 25 minutes after the last arrival), with one 14 GiB input that cannot fit a 20 GB task disk on seeds 11 and 33 and
 none on seed 22 (the control). Three modes: <code>off</code>, <code>validate</code> (422 for a job predicted not to fit)
 and <code>backlog</code> (also 429 while the predicted wait is over 600 s). Seven valid AWS runs: <code>off</code> and
 <code>validate</code> on three seeds, <code>backlog</code> on one. The upload path (buffered through the API, streamed
@@ -136,7 +130,7 @@ sent 20 429s to 6 jobs, which were accepted after 37 s on average; its slowest a
 on a 500 MB file, 2.8× its size; streaming peaked at 58 MB and presigned at 26 MB, and presigned was fastest (2.3 s against
 4.3 s buffered). <b class="k">Outcome.</b> <code>validate</code> and presigned uploads. <code>p9-best</code> ran earlier
 with admission off, and its traces hold no uploads or oversized inputs, so neither setting changes the headline.
-<b class="k">Prediction.</b> Right for <code>validate</code> and for the direction of the upload result (buffered memory
+<b class="k">Prediction.</b> Right for <code>validate</code> on the two seeds that can be judged, and for the direction of the upload result (buffered memory
 was predicted at 0.5–0.7 GB). Wrong for <code>off</code> (predicted to fail in 10–15 minutes when the disk filled) and for
 <code>backlog</code> (predicted few or no 429s: the workers were slower than assumed, so the queue grew faster).
 <b class="k">Limits.</b> <code>backlog</code> has one seed, and that run's workers were about 6% faster than the
@@ -184,11 +178,9 @@ task, queued work per task), plus the queued-work signal without scale-in protec
 <tr><td>Queued work, no scale-in protection</td><td>140 of 145</td><td>1121</td><td>1889</td><td>514</td><td>52</td><td>189</td></tr>
 </table>
 
-<p><b class="k">Observations.</b> The fixed pool won on every measure, including worker time. Every autoscaler had a
-small-job p95 1.6–2.3× worse and had not finished 30 minutes after the last arrival. Starting from one task is what cost
+<p><b class="k">Observations.</b> The fixed pool finished every job and had the best small-job p95. Every autoscaler had a small-job p95 1.6–2.3× worse. The three run to a 30-minute limit had still not finished and used more worker time; the CPU run stopped at 15 minutes, so its worker time and large-job p95 are not comparable. Starting from one task is what cost
 them: they had 4 tasks running 166–274 s after the first job arrived (first job at 302 s), about as fast as a 60 s cooldown
-and a 70 s task start allow, but the first burst had already built a backlog that never cleared. Because the queue never
-emptied between bursts, no policy scaled in until after the last burst: each autoscaler was a fixed pool of 4 that started
+and a 70 s task start allow, but the first burst had already built a backlog that never cleared. Because jobs were still running between bursts (the visible queue touched zero, the work in flight did not), no policy scaled in until after the last burst: each autoscaler was a fixed pool of 4 that started
 late and ran longer. Scale-in protection worked: with it, 5 scale-in steps stopped no running job; without it, one scale-in
 stopped a task holding 3 large jobs with up to 18 minutes of work done, and all three restarted from zero. Fenced commits
 kept outputs correct either way. <b class="k">Outcome.</b> A fixed pool for <code>p9-best</code>. If autoscaling is used:
@@ -208,17 +200,16 @@ those values. The headline's "after" is therefore a fixed-size system with admis
 
 <h2>10. Cost</h2>
 
-<p>From <code>results/costs.csv</code>, one row per run: Fargate vCPU-hours and GB-hours plus load-balancer hours over the
-run's window, at list prices. The Learner Lab does not expose billing, so these are estimates.</p>
+<p>From <code>results/costs.csv</code>, one row per run: Fargate vCPU-hours and GB-hours plus load-balancer hours, at list prices, counted from the end of that account's previous row, so a row includes setup and idle time. These are estimates, not billed amounts.</p>
 
 {{COST_TABLE}}
 
-<p class="small">Phase 4 is the largest share: four configurations on three seeds, plus reruns, in 14 runs. The total is {{TOTAL_VCPU_H}} vCPU-hours of Fargate across the three accounts.</p>
+<p class="small">Phase 4 is the largest share mainly because of one row: the stack stayed up for about 19 hours between two sittings, which accounts for 86 of Phase 4's 133 vCPU-hours and $5.38, about 30% of the whole total. Without it Phase 4 is level with Phase 5. The total is {{TOTAL_VCPU_H}} vCPU-hours of Fargate across the three accounts.</p>
 
 <div class="figures">
 <h2>Figures</h2>
 <figure><img src="../../results/figures/p9-headline.png" alt=""><figcaption><b>Figure 1.</b> Headline: <code>p1-base</code> against <code>p9-best</code> on seven metrics. Bars are medians over three seeds; dots are the seeds.</figcaption></figure>
-<figure><img src="../../results/figures/p2-size-wall-rss.png" alt=""><figcaption><b>Figure 2.</b> Phase 2: wall time and peak memory against input size, per output format.</figcaption></figure>
+<figure><img src="../../results/figures/p2-size-wall-rss.png" alt=""><figcaption><b>Figure 2.</b> Phase 2: wall time and peak memory against feature count, per output format.</figcaption></figure>
 <figure><img src="../../results/figures/p3-lease-duplicates-recovery.png" alt=""><figcaption><b>Figure 3.</b> Phase 3: duplicates per run (left) and restart delay per lost attempt (right), by lease mode.</figcaption></figure>
 <figure><img src="../../results/figures/p4-small-cdf.png" alt=""><figcaption><b>Figure 4.</b> Phase 4: small-job turnaround, one line per run. Lines group by seed more than by policy; small-first is furthest left on the busiest seed.</figcaption></figure>
 <figure><img src="../../results/figures/p5-admission-s11.png" alt=""><figcaption><b>Figure 5.</b> Phase 5: queued jobs and accepted-job p95 turnaround over time on seed 11, by admission mode. The <code>off</code> run is from the faster Dec 8 stack.</figcaption></figure>
