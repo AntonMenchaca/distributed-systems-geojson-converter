@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GeoJSON converter: project management</title>
+<style>
+  @page { size: Letter; margin: 0.7in 0.75in; }
+  body { font-family: Georgia, "Times New Roman", serif; font-size: 9.7pt; line-height: 1.33; color: #111; }
+  h1 { font-size: 15pt; margin: 0 0 2pt; }
+  h2 { font-size: 11.5pt; margin: 12pt 0 4pt; border-bottom: 0.5pt solid #999; padding-bottom: 1pt; page-break-after: avoid; }
+  p { margin: 0 0 5.5pt; }
+  ul, ol { margin: 0 0 5.5pt; padding-left: 16pt; }
+  li { margin-bottom: 2pt; }
+  .byline { font-size: 9pt; color: #444; margin-bottom: 6pt; }
+  table { border-collapse: collapse; width: 100%; margin: 4pt 0 8pt; font-size: 8.6pt; font-family: Helvetica, Arial, sans-serif; }
+  tr { page-break-inside: avoid; }
+  th, td { border: 0.5pt solid #999; padding: 2pt 4pt; text-align: left; vertical-align: top; }
+  th { background: #eee; }
+  code { font-family: Menlo, Consolas, monospace; font-size: 0.86em; }
+  a { color: #1a4f8b; text-decoration: none; }
+</style>
+</head>
+<body>
+
+<h1>A distributed GeoJSON converter: project management</h1>
+<div class="byline">Ikwo Ndiomu, Samuel Duddy and Anton Menchaca</div>
+<p>How the project moved from its initial design to its final state: how we broke the problem down, who worked on what, what changed along the way, and the problems we hit.</p>
+<p>Team: Ikwo Ndiomu (role A, <code>ikwo-iq</code>), Samuel Duddy (role B, <code>duddysam</code>), Anton Menchaca (role C, <code>AntonMenchaca</code>).</p>
+<p>Everything here can be checked against the repository:</p>
+<ul>
+<li><a href="https://github.com/AntonMenchaca/distributed-systems-geojson-converter/issues?q=is%3Aissue">Issues</a>: one per step of the plan, with its owner, reviewer, due date, dependencies and acceptance criteria.</li>
+<li><a href="https://github.com/AntonMenchaca/distributed-systems-geojson-converter/pulls?q=is%3Apr">Pull requests</a>: 38 merged, each tied to a step.</li>
+<li><a href="https://github.com/AntonMenchaca/distributed-systems-geojson-converter/tree/main/docs/decisions">Decision records</a>: seven, written when a plan assumption turned out wrong or a choice needed evidence.</li>
+<li><a href="https://github.com/AntonMenchaca/distributed-systems-geojson-converter/blob/main/REPORT.md"><code>REPORT.md</code></a>: the lab record, with every prediction, run and revision.</li>
+<li><a href="https://github.com/AntonMenchaca/distributed-systems-geojson-converter/blob/main/results/costs.csv"><code>results/costs.csv</code></a>: one cost row per AWS run.</li>
+</ul>
+<h2>1. The initial design</h2>
+<p>The plan was an experiment, not only a service. We would build a GeoJSON converter in which every distributed-systems mechanism is a knob (<a href="https://github.com/AntonMenchaca/distributed-systems-geojson-converter/blob/main/knobs.md"><code>knobs.md</code></a>) with a deliberately naive baseline, and then:</p>
+<ol>
+<li>run the whole system with every knob at its baseline (<code>p1-base</code>);</li>
+<li>change one knob at a time, one phase per mechanism, with a prediction written before each run;</li>
+<li>finish with the best setting of every knob (<code>p9-best</code>) on the same seeded workload as the baseline.</li>
+</ol>
+<p>The planned phases were profiling (2), correctness under failure (3), scheduling (4), upload path and admission (5), task shape and concurrency (6), autoscaling (7), a stretch phase (8: splitting large inputs and speculative retries) and the final run (9).</p>
+<h2>2. How we broke the problem down</h2>
+<p>The plan was a list of 54 numbered steps, each one a GitHub issue. A step name gives its group, its order and its owner's role: <code>3.2-B</code> is the second step of Phase 3 and belongs to Samuel (B).</p>
+<table>
+<tr><th>Group</th><th>Steps</th><th>What it delivered</th><th>Owner</th></tr>
+<tr><td>Step 0: foundation</td><td>0.1–0.8 (#1–#8)</td><td>Contracts, job store, API and worker skeletons, local Compose stack, Terraform base, two spikes (GDAL image, Learner Lab limits)</td><td>Anton; Samuel (GDAL spike)</td></tr>
+<tr><td>Harness</td><td>H.1–H.7 (#9–#15)</td><td>Datasets, synthetic and broken files, traces and Locust replay, run script and samplers, analysis and cost, chaos flags and verifier, "break it" files</td><td>Ikwo (H.1–H.3, H.7), Anton (H.4, H.5), Samuel (H.6)</td></tr>
+<tr><td>Phase 1: baseline</td><td>1.1–1.2 (#16–#17)</td><td>Smoke run and the all-naive baseline</td><td>Anton</td></tr>
+<tr><td>Phase 2: profiling</td><td>2.1–2.4 (#18–#21)</td><td>Profiling mode, profiling runs, the fitted cost model <code>config/estimates.json</code> v1</td><td>Samuel</td></tr>
+<tr><td>Phase 3: correctness</td><td>3.1–3.6 (#22–#27)</td><td>Heartbeat leases, fenced commit, dead-letter queues and permanent errors, graceful shutdown</td><td>Samuel</td></tr>
+<tr><td>Phase 4: scheduling</td><td>4.1–4.4 (#28–#31)</td><td>Size-based queues, scheduling policies, split pools</td><td>Ikwo</td></tr>
+<tr><td>Phase 5: front door</td><td>5.1–5.4 (#32–#35)</td><td>Upload modes, admission control</td><td>Ikwo</td></tr>
+<tr><td>Phase 6: task shape</td><td>6.1–6.3 (#36–#38)</td><td>Memory-budget concurrency, task shapes</td><td>Anton</td></tr>
+<tr><td>Phase 7: autoscaling</td><td>7.1–7.4 (#39–#42)</td><td>Queued-work counter, autoscaler</td><td>Anton</td></tr>
+<tr><td>Stretch gate</td><td>G.1 (#43)</td><td>Go/no-go for Phase 8</td><td>all</td></tr>
+<tr><td>Phase 9: final run</td><td>9.1–9.2 (#44–#45)</td><td>The <code>p9-best</code> configuration and its runs</td><td>Anton</td></tr>
+<tr><td>Deliverables</td><td>D.1–D.9 (#46–#54)</td><td>Proposal, README, this write-up, report, slides, rehearsals, reflections, submission</td><td>Anton to assemble; all to review</td></tr>
+</table>
+<p>Three things about the breakdown mattered in practice:</p>
+<ul>
+<li><b>One working system first.</b> Step 0 gave all three of us a running API, worker and local stack within four days (#55, merged Nov 17), so nobody was blocked waiting for someone else's component.</li>
+<li><b>Handoff gates.</b> Two steps were marked as gates because other people's work depended on them: the cost model (2.3, which routing, admission and the autoscaler all read) and the heartbeat lease (3.1). Until 2.3 landed, the dependent steps used a placeholder model (<code>estimates.json</code> v0) so they could be built and tested.</li>
+<li><b>Each phase ends in a written summary.</b> Every phase has a "report summary" step, so the findings were written by the person who ran the experiment while the runs were fresh, and the final report could be assembled from them.</li>
+</ul>
+<h2>3. Who worked on what</h2>
+<table>
+<tr><th></th><th>Ikwo</th><th>Samuel</th><th>Anton</th></tr>
+<tr><td>Built</td><td>Dataset catalog and staging, synthetic and broken files, traces and Locust replay, by-size routing, scheduling policies and split pools, upload modes, admission control</td><td>GDAL image choice, chaos flags and verifier, profiling mode, cost-model fit, heartbeat lease and fenced claim, fenced commit, permanent errors and dead-letter queues, graceful shutdown and scale-in protection</td><td>Contracts and CI, first version of the job store, API and worker, local stack, Terraform, run harness and samplers, analysis and cost tools, memory-budget concurrency, queued-work counter, autoscaler</td></tr>
+<tr><td>Ran</td><td>Phase 4 (12 runs and the overload case), Phase 5</td><td>Phase 2, Phase 3</td><td>Phase 1 baseline, Phase 6, Phase 7, <code>p9-best</code></td></tr>
+<tr><td>Wrote</td><td>Phase 4 and 5 records in <code>REPORT.md</code>, decisions 004 and 007</td><td>Phase 2 and 3 records, decisions 002, 005 and 006</td><td>Phase 1, 6, 7 and 9 records, decisions 001 and 003, README, report, slides</td></tr>
+<tr><td>Merged pull requests</td><td>11</td><td>12</td><td>15</td></tr>
+<tr><td>Commits on <code>main</code> (no merges, Dec 12)</td><td>37</td><td>53</td><td>98</td></tr>
+<tr><td>AWS runs / cost</td><td>24 / $11.10</td><td>12 / $2.56</td><td>19 / $4.59</td></tr>
+</table>
+<p>Commit counts are not a measure of contribution: Anton's include the step 0 scaffolding and the result folders of four phases. Each person owned a full slice of the system from mechanism to experiment to written findings.</p>
+<p>Review was shared. 20 of the 38 merged pull requests carry a recorded review from a teammate, and every one of us reviewed both of the others (for example #62 by Anton and Samuel, #85 by Anton and Ikwo, #64 by Samuel and Ikwo). CI (<code>.github/workflows/ci.yml</code>) ran six checks on every pull request: API contract, Go, Python, shell, Terraform and the worker's GDAL image.</p>
+<h2>4. From the initial design to the final state</h2>
+<table>
+<tr><th>Planned</th><th>What happened</th><th>Why</th></tr>
+<tr><td>Phase 8: split large inputs, speculative retries</td><td>Not built. Terraform refuses <code>SPLIT_K</code> above 1 and <code>SPECULATE=on</code>.</td><td>The stretch gate (G.1, Nov 24) required the baseline to be done, the Phase 2, 4 and 6 summaries merged, and steps 3.1 and 3.2 merged. None of those held on Nov 24.</td></tr>
+<tr><td><code>INPUT_MODE=stream</code></td><td>Not built. The <code>p2-stream</code> run is recorded as refused.</td><td>Not reached before the cut-off. Download mode never ran out of disk in profiling (peak under 7.4 GB).</td></tr>
+<tr><td><code>GDAL_PROFILE=tuned</code></td><td>Not built.</td><td>The one alternative setting measured in Phase 2 made GeoPackage about 8× slower, and the cost model fitted well on defaults.</td></tr>
+<tr><td><code>SHP_LIMIT_MODE</code></td><td>Only <code>none</code>.</td><td>The Shapefile 2 GB limit never bound: outputs are about 0.29× the input.</td></tr>
+<tr><td>Profile on a 4 vCPU, 16 GB task</td><td>Profiled on 2 vCPU, 8 GB.</td><td>The Learner Lab refused the larger shape. The smaller one did not bind.</td></tr>
+<tr><td>Phase 4 at 70% load</td><td>First run overloaded and is kept as the overload case; prediction and traces revised on Dec 3, then 12 runs at the intended load.</td><td>The cost model predicts conversion only. A whole job took 1.8× that, so real load was about 1.24.</td></tr>
+<tr><td><code>p9-best</code> with every fix on, including autoscaling and admission</td><td><code>p9-best</code> is a fixed pool of 4 with admission off.</td><td>See the next row, and <a href="https://github.com/AntonMenchaca/distributed-systems-geojson-converter/blob/main/docs/p9-best.md"><code>docs/p9-best.md</code></a>: on a trace that offers more work than 4 workers can do, an autoscaler capped at 4 cannot help, and the trace has no oversized inputs to reject.</td></tr>
+<tr><td>Phases in order, final run last</td><td><code>p9-best</code> ran Dec 6–7, before admission (merged Dec 7) and the autoscaler (merged Dec 10).</td><td>The schedule slipped (section 5). We fixed a cut-off: <code>p9-best</code> uses what is on <code>main</code>, and later phases are measured on their own.</td></tr>
+<tr><td>Phase 5 on three seeds, uploads compared on AWS</td><td>Backlog admission ran on one seed; uploads were compared locally.</td><td>That account's lab credit ran out.</td></tr>
+<tr><td>"Break it" files from classmates</td><td>Three files from public sources (decision 007).</td><td>No waiting on submissions, and each file has a known license and fixed address.</td></tr>
+<tr><td>Datasets staged once and copied between accounts</td><td>Staged at every sitting (decision 004).</td><td><code>terraform destroy</code> deletes the bucket, and we destroyed after every sitting.</td></tr>
+<tr><td>A live demo in the presentation</td><td>Cut.</td><td>A team decision; the course does not require one.</td></tr>
+</table>
+<h2>5. Timeline: planned and actual</h2>
+<table>
+<tr><th>Milestone</th><th>Planned</th><th>Actual</th></tr>
+<tr><td>Step 0: running system</td><td>Nov 14–16</td><td>Nov 17 (#55)</td></tr>
+<tr><td>Harness</td><td>Nov 17–20</td><td>Nov 20–23 (#57–#66)</td></tr>
+<tr><td>First AWS smoke run</td><td>Nov 17</td><td>Nov 22 (#65)</td></tr>
+<tr><td>Phase 2 profiling runs</td><td>Nov 18</td><td>Nov 24 (#69)</td></tr>
+<tr><td>Cost model v1 (handoff gate)</td><td>Nov 19</td><td>Nov 29 (#73)</td></tr>
+<tr><td>Baseline <code>p1-base</code></td><td>Nov 21</td><td>Run Nov 29–30, merged Dec 4 (#80)</td></tr>
+<tr><td>Phase 4 code / runs</td><td>Nov 20–21 / Nov 23</td><td>Nov 22–23 / Dec 3–6 (#81)</td></tr>
+<tr><td>Phase 3 code / runs</td><td>Nov 22–25 / Nov 29</td><td>Dec 4–7 / Dec 5–6 (#87)</td></tr>
+<tr><td>Phase 6 code / runs</td><td>Nov 21 / Nov 23</td><td>Dec 5 (#82) / Dec 8 (#93)</td></tr>
+<tr><td>Phase 5 code / runs</td><td>Nov 27–28 / Nov 30</td><td>Dec 4–7 / Dec 9 (#97)</td></tr>
+<tr><td>Phase 7 code / runs</td><td>Nov 25–27 / Nov 30</td><td>Dec 6–10 / Dec 7 (#92)</td></tr>
+<tr><td><code>p9-best</code></td><td>Dec 4</td><td>Run Dec 6–7, merged Dec 11 (#91)</td></tr>
+<tr><td>Report and slides</td><td>Dec 7 and Dec 10</td><td>Dec 12</td></tr>
+</table>
+<p>The plan held through the harness and then slipped by about two weeks. The baseline depended on the cost model, which landed ten days late, and only 20 commits landed from Nov 24 to Dec 3, the week of Thanksgiving. The work then compressed: 118 commits landed from Dec 4 to Dec 10, and every run of Phases 3 to 7 and the final configuration was made between Dec 3 and Dec 9.</p>
+<p>What kept the late schedule from costing results: the mechanisms had been built against the placeholder model and the local stack, so once the baseline existed each phase needed only its AWS runs. What it did cost is in section 4: the stretch phase, two of three seeds for backlog admission, and a final run that could not include the last two mechanisms.</p>
+<h2>6. Problems we hit</h2>
+<p><b>The Learner Lab.</b> A spike in the first week (<a href="https://github.com/AntonMenchaca/distributed-systems-geojson-converter/blob/main/docs/decisions/003-learner-lab-limits.md">decision 003</a>) answered what we could rely on. The lab role cannot read its own Fargate quota, so we capped every stack at 5 vCPU: the 4.5 we had seen run, plus room for the autoscaler. Stacks keep running, and billing, after a 4-hour session ends. From that came the rules every sitting followed: check the caller identity first, finish and destroy inside the session, then confirm nothing is running.</p>
+<p><b>One stack left up.</b> A Phase 4 stack stayed up for about 19 hours between sittings. Because a cost row is charged from the end of the previous row, that one row is 86 vCPU-hours and $5.38 of the team's $18.25. The rule existed; the check that enforces it (<code>tools/cost.py --open-stacks</code>) was what we leaned on afterwards.</p>
+<p><b>A model that measured the wrong thing.</b> The cost model was fitted on conversion time on a 2-vCPU task. On 1-vCPU workers, with download, packaging and upload included, a whole job took 1.8× the prediction, and the first Phase 4 run overloaded. Ikwo kept that run as evidence, refitted on whole-job time, and revised the prediction in writing before the remaining runs (<code>REPORT.md</code>, "Revision before the remaining runs").</p>
+<p><b>Harness faults.</b> Three runs were lost to the harness, not the system: a profiling run failed at collection, a laptop went to sleep during verification of a <code>p9-best</code> run and S3 rejected 88 downloads, and one client submission failed in another. Our rule was that a results folder is never edited: the faulty run keeps its folder and the rerun gets a new name (<code>-retry</code>, <code>-r2</code>). Both folders are in <code>results/</code>.</p>
+<p><b>Bad files retried forever.</b> Before step 3.3, a file that could never convert came back after every visibility timeout; one was retried 17 to 23 times in a run. <a href="https://github.com/AntonMenchaca/distributed-systems-geojson-converter/blob/main/docs/decisions/006-permanent-errors.md">Decision 006</a> records which GDAL errors count as permanent and how the rule was checked.</p>
+<p><b>Tooling changes under us.</b> LocalStack began requiring an account token in 2026; we pinned the last image that runs without one (<a href="https://github.com/AntonMenchaca/distributed-systems-geojson-converter/blob/main/docs/decisions/001-local-emulator.md">decision 001</a>).</p>
+<h2>7. How we worked</h2>
+<ul>
+<li><b>Issues as the plan.</b> Each step's issue names one owner and one reviewer and lists acceptance criteria, so "done" was agreed before the work started.</li>
+<li><b>Small pull requests, reviewed by a teammate, gated by CI.</b> Conventional Commit messages throughout.</li>
+<li><b>Predictions before runs.</b> Each phase's prediction is committed to <code>REPORT.md</code> before its runs, and the comparison is written afterwards. Where a prediction was revised, the revision is dated and the reason is recorded.</li>
+<li><b>Decisions in writing.</b> When the plan was wrong or a choice needed evidence, the owner wrote a short decision record and a teammate reviewed it.</li>
+<li><b>Separate accounts, one cost ledger.</b> Each of us ran in our own Learner Lab account under our own prefix (<code>gc-anton</code>, <code>gc-ikwo</code>, <code>gc-samuel</code>), and every run appended a row to the shared <code>results/costs.csv</code>. The team's 55 runs cost about $18.</li>
+</ul>
+
+</body>
+</html>
