@@ -2,28 +2,34 @@
 
 A distributed service that converts GeoJSON to Shapefile, GeoPackage and FileGDB. A Go API records jobs in DynamoDB and enqueues them on SQS; Go workers run `ogr2ogr` (GDAL 3.13) per job and upload the output to S3. Every distributed-systems mechanism is a knob (see [`knobs.md`](knobs.md)).
 
+## Where to find each graded component
+
+| Graded component | Where it is |
+|------------------|-------------|
+| 1. Code | This repository. Start with this README; the commit, pull-request and issue history show how the work progressed. |
+| 2. Project management | [`docs/project-management/project-management.pdf`](docs/project-management/project-management.pdf) |
+| 3. Experiments report (PDF, 5 pages) | [`docs/report/experiments-report.pdf`](docs/report/experiments-report.pdf). The full lab record behind it is [`REPORT.md`](REPORT.md); every run is in [`results/`](results/). |
+| 4. Community engagement | Posted on Piazza, in the project folder. |
+| 5. Presentation slides (PDF) | [`docs/slides/slides.pdf`](docs/slides/slides.pdf) |
+
 ## Why we built it
 
-This is a distributed-systems course project. The conversion itself is ordinary; the point is to measure what each distributed-systems mechanism buys. Leases, fencing, dead-letter queues, scheduling, admission control and scaling are each a knob with a deliberately naive baseline and one or more fixes. We run the whole system with every knob at its baseline (`p1-base`), flip one knob at a time in phases `p2` to `p8`, and finish with every fix turned on (`p9-best`). The before/after comparison of `p1-base` and `p9-best`, on the same seeded traces, is the headline result.
+This is a distributed-systems course project. The conversion itself is ordinary; the point is to measure what each distributed-systems mechanism buys. Leases, fencing, dead-letter queues, scheduling, admission control and scaling are each a knob with a deliberately naive baseline and one or more fixes. We run the whole system with every knob at its baseline (`p1-base`), change one knob at a time in phases `p2` to `p7`, and finish with the final configuration (`p9-best`). The before/after comparison of `p1-base` and `p9-best`, on the same seeded traces, is the headline result.
 
-The findings are in [`REPORT.md`](REPORT.md): predictions locked before each run, the master table, and a comparison against each prediction. (A PDF version is a later deliverable.)
+The findings are summarized in the 5-page [experiments report](docs/report/experiments-report.pdf). [`REPORT.md`](REPORT.md) is the full record behind it: predictions written before each run, the master table, and a comparison against each prediction.
 
 ## Status
 
-Merged on `main`:
+Final. Everything below is merged on `main`, and every experiment has been run on AWS.
 
-- API (Gin) with the three upload modes, by-size routing, and the scheduling policies (`QUEUE_LAYOUT`, `SCHED_POLICY`, `POOL_LAYOUT`).
-- Worker with heartbeat leases and fenced claims (`LEASE_MODE=heartbeat`), the fenced commit protocol (`COMMIT_MODE=fenced`), DLQs and permanent-error classification (`DLQ_MAX_RECEIVES`, `ERROR_CLASSIFY=gdal`), profiling mode and chaos flags.
+- API (Gin) with the three upload modes (`UPLOAD_MODE`), by-size routing and the scheduling policies (`QUEUE_LAYOUT`, `SCHED_POLICY`, `POOL_LAYOUT`), and admission control (`ADMISSION=off|validate|backlog`).
+- Worker with heartbeat leases and fenced claims (`LEASE_MODE=heartbeat`), the fenced commit protocol (`COMMIT_MODE=fenced`), DLQs and permanent-error classification (`DLQ_MAX_RECEIVES`, `ERROR_CLASSIFY=gdal`), graceful shutdown with scale-in protection (`SHUTDOWN_MODE=drain`), memory-budget concurrency (`WORKER_CONCURRENCY=mem-budget`, `one`), profiling mode and chaos flags.
+- The per-pool queued-work counter that backlog admission and the autoscaler read (`jobstore.QueuedWork`).
+- The autoscaler (`SCALER` other than `fixed`, `SCALER_COOLDOWN`): `autoscaler/`, `terraform/autoscaler.tf`. Run it with `SHUTDOWN_MODE=drain`, so scale-in never stops a task with a job running. Its maximum is capped by `fargate_vcpu_cap` (from `docs/decisions/003-learner-lab-limits.md`).
 - The run harness (`scripts/run.sh`, samplers, collection, verification, cost rows, analysis) and the Terraform stack.
-- Memory-budget concurrency (`WORKER_CONCURRENCY=mem-budget`, `one`) and the per-pool queued-work counter that backlog admission and the autoscaler read (`jobstore.QueuedWork`).
-- Phase 1 baseline runs (`results/p1/p1-base-anton-s{11,22,33}`) and Phase 2 profiling runs (`results/p2/`), with `config/estimates.json` v1 fitted from them.
-- Graceful shutdown with scale-in protection (`SHUTDOWN_MODE=drain`).
+- Runs for Phases 1 to 7 and `p9-best`, 55 in all, under `results/`, with `config/estimates.json` v1 fitted from the Phase 2 profiling runs.
 
-Built on branch `feat/7.2-autoscaler`, not merged yet:
-
-- The autoscaler (`SCALER` other than `fixed`, `SCALER_COOLDOWN`): `autoscaler/`, `terraform/autoscaler.tf`. Run it with `SHUTDOWN_MODE=drain`, so scale-in never stops a task with a job running. Its maximum is capped by `fargate_vcpu_cap` (5 vCPU, from `docs/decisions/003-learner-lab-limits.md`). Tested offline and locally with `ECS_MODE=log` (`results/local-autoscaler-1`); not yet run on AWS.
-
-Not built yet: `ADMISSION`, `GDAL_PROFILE=tuned`, `SHP_LIMIT_MODE`, `INPUT_MODE=stream`, `SPLIT_K` above 1 and `SPECULATE`. Terraform rejects these values at plan, naming the step that builds them. The `p9-best` row of the report is still empty.
+Planned but never built: `GDAL_PROFILE=tuned`, `SHP_LIMIT_MODE` other than `none`, `INPUT_MODE=stream`, `SPLIT_K` above 1 and `SPECULATE`. Terraform rejects these values at plan. [`docs/project-management/project-management.pdf`](docs/project-management/project-management.pdf) says why each was cut.
 
 ## Architecture
 
@@ -67,7 +73,7 @@ flowchart LR
 | `results/` | one folder per run, `costs.csv`, figures | all |
 | `config/` | `estimates.json`: per-format work, memory and disk models, fitted by `tools/fit.py` (step 2.3) | Samuel |
 | `schemas/` | JSON schemas for the queue message and the job record | all |
-| `docs/` | `results-layout.md` and decision records (`docs/decisions/`) | all |
+| `docs/` | the experiments report (`docs/report/`), the slides (`docs/slides/`), the project-management write-up, the `p9-best` plan, `results-layout.md` and decision records (`docs/decisions/`) | all |
 | `local/`, `observability/` | Compose init scripts; Prometheus and Grafana config | Anton |
 
 ## Contracts
@@ -234,10 +240,14 @@ Environment variables go in a local `.env` file. Git ignores it, so never commit
 | B | Samuel | Workers and correctness (`worker/`, `jobstore/`) |
 | C | Anton | Platform and scaling (`terraform/`, autoscaler) |
 
+The Owner column above and this table name who led each area during the experiments. Anton wrote the first working version of the API, worker and job store in step 0 (pull request #55) so that all three of us could start from a running system; each owner then built the mechanisms in their area. Who did which step is in [`docs/project-management/project-management.pdf`](docs/project-management/project-management.pdf).
+
 ## Data
 
 Building footprints from [Microsoft US Building Footprints](https://github.com/microsoft/USBuildingFootprints), licensed under the [Open Data Commons Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/). © Microsoft. The staged files are downloaded from Microsoft's own host (the `source` column of `datasets/datasets.csv`); generated shape and poison files are derived or synthetic.
 
 ## Report
 
-[`REPORT.md`](REPORT.md) holds the predictions, master table and comparisons for every phase.
+- [`docs/report/experiments-report.pdf`](docs/report/experiments-report.pdf): the 5-page experiments report.
+- [`REPORT.md`](REPORT.md): the full record, with the predictions, master table and comparisons for every phase.
+- [`docs/slides/slides.pdf`](docs/slides/slides.pdf): the presentation slides.
