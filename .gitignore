@@ -3,3 +3,7 @@
 __pycache__/
 .pytest_cache/
 .DS_Store
+
+# Built copy of the experiments report (docs/report/build.py)
+docs/report/build/
+docs/slides/slides.html
